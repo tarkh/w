@@ -48,7 +48,7 @@ if [[ "$AS_ROOT" == 1 ]]; then
 else
   # Removing a user from a group is root's call (it edits /etc/group). An account
   # acting for itself without root gets the exact command to ask for.
-  if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx gamemode; then
+  if grep -qx gamemode < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
     warn "$USER_NAME is in group 'gamemode'. Only an administrator can remove it:"
     warn "    sudo gpasswd -d $USER_NAME gamemode"
     warn "  Membership applies at the next login. Then re-run: w-pack unsetup gaming"

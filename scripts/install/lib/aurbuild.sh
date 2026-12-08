@@ -71,6 +71,30 @@ _wa_run() {
   fi
 }
 
+# makepkg, retried with backoff while the failure reads as a network one. Gradle
+# fetches its plugins at build time (plugins.gradle.org → Maven Central), and one
+# unreachable moment surfaces as "could not resolve plugin artifact" — on
+# 2026-12-06 that alone killed the nightly ISO, because any build failure went
+# straight to the Gradle rescue, which then hit the same outage within seconds.
+# The signature cannot tell a blip from a plugin that is really gone (no --info),
+# so a real removal costs W_AUR_TRIES-1 extra builds before the caller gives up.
+W_AUR_TRIES="${W_AUR_TRIES:-3}"
+_WA_NET_RE='could not resolve plugin artifact|Could not (GET|HEAD) |(Connect|Read) timed out|Connection reset|Received status code 5[0-9][0-9]|Temporary failure in name resolution|Failure while downloading'
+_wa_makepkg() {
+  local dir="$1" builder="$2" log="$1/.w-makepkg.log" n=1 rc errexit=0; shift 2
+  case $- in *e*) errexit=1 ;; esac
+  while :; do
+    set +e
+    _wa_run "$dir" "$builder" makepkg "$@" 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+    if (( errexit )); then set -e; fi
+    (( rc != 0 && n < W_AUR_TRIES )) && grep -qE "$_WA_NET_RE" "$log" || return "$rc"
+    _wa_info "makepkg hit a network failure (attempt $n/$W_AUR_TRIES), retrying in $((n * 15))s..."
+    sleep $((n * 15))
+    n=$((n + 1))
+  done
+}
+
 # Clone an AUR package repo, with retry+backoff — aur.archlinux.org intermittently
 # 502s, and a single transient blip must not abort a whole ISO build or firstboot.
 w_aur_clone() {
@@ -159,7 +183,7 @@ _wa_one() {
     opts+=(-s)
   fi
 
-  if ! _wa_run "$dir" "$builder" makepkg "${opts[@]}" "${envs[@]}"; then
+  if ! _wa_makepkg "$dir" "$builder" "${opts[@]}" "${envs[@]}"; then
     grep -q '/usr/bin/gradle' "$dir/PKGBUILD" || {
       _wa_warn "$pkg: build failed and it does not use the system gradle — not a rescuable failure"
       return 1
@@ -169,7 +193,7 @@ _wa_one() {
     sed -i 's#/usr/bin/gradle#gradle#g' "$dir/PKGBUILD"
     # makepkg exports leftover VAR=value argv AFTER loading makepkg.conf, so this is
     # the one channel that reliably wins over both the config and the environment.
-    _wa_run "$dir" "$builder" makepkg -f "${opts[@]}" "${envs[@]}" \
+    _wa_makepkg "$dir" "$builder" -f "${opts[@]}" "${envs[@]}" \
       "PATH=$_WA_GRADLE_BIN:$PATH" \
       || { _wa_warn "$pkg: build failed with the pinned Gradle too"; return 1; }
   fi

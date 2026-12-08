@@ -71,7 +71,7 @@ if [[ -e "$STORE" ]]; then
     info "      btrfs subvolume delete $STORE"
   fi
 fi
-if loginctl show-user "$USER_NAME" -p Linger 2>/dev/null | grep -q 'Linger=yes'; then
+if grep -q 'Linger=yes' < <(loginctl show-user "$USER_NAME" -p Linger 2>/dev/null); then
   info "Kept: linger for $USER_NAME — other user services may rely on it."
   info "  Turn it off yourself if nothing else needs it:"
   info "      sudo loginctl disable-linger $USER_NAME"

@@ -52,7 +52,7 @@ esp="$work/esp"
 mkdir -p "$esp"
 
 # Without the CMS signature cms_verify=y drops every boot to a rescue shell.
-xorriso -no_rc -indev "$ISO" -find /w/x86_64/airootfs.sfs.cms.sig 2>/dev/null | grep -q cms.sig \
+grep -q cms.sig < <(xorriso -no_rc -indev "$ISO" -find /w/x86_64/airootfs.sfs.cms.sig 2>/dev/null) \
   || die "$ISO has no airootfs.sfs.cms.sig — built without mkarchiso -c?"
 
 # ── 1. The ESP mkarchiso made: appended partition 2 (MBR type 0xef, 512-byte blocks)

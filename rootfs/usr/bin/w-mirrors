@@ -177,7 +177,7 @@ list_depth() { grep -c '^[[:space:]]*Server' "$MIRRORLIST" 2>/dev/null || true; 
 # "not metered" would put a ~260 MB job on someone's phone plan.
 is_metered() {
   command -v nmcli >/dev/null 2>&1 || return 1
-  nmcli -t -f GENERAL.METERED device show 2>/dev/null | grep -q '^GENERAL\.METERED:yes'
+  grep -q '^GENERAL\.METERED:yes' < <(nmcli -t -f GENERAL.METERED device show 2>/dev/null)
 }
 
 # Throughput-checked probe of one mirror URL template — the same mechanic as the

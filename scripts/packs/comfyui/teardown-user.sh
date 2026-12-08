@@ -52,7 +52,7 @@ if [[ "$AS_ROOT" == 1 ]]; then
 else
   # Removing a user from a group is root's call (it edits /etc/group). An account
   # acting for itself without root gets the exact command to ask for.
-  if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx w-ai; then
+  if grep -qx w-ai < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
     warn "$USER_NAME is in group 'w-ai'. Only an administrator can remove it:"
     warn "    sudo gpasswd -d $USER_NAME w-ai"
     warn "  Membership applies at the next login. Then re-run: w-pack unsetup comfyui"

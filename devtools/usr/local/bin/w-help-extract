@@ -47,7 +47,7 @@ esac
 file="${1:-}"
 [[ -r "$file" ]] || { echo "w-help-extract: cannot read: $file" >&2; exit 2; }
 
-if head -1 "$file" | grep -q python; then
+if grep -q python < <(head -1 "$file"); then
     python3 - "$file" <<'PYEOF'
 import re, sys
 src = open(sys.argv[1]).read()

@@ -909,7 +909,7 @@ _feat_ollama_reachable() {
 _feat_model_present() {
   [[ -n "$1" ]] || return 1
   command -v ollama >/dev/null 2>&1 || return 1
-  ollama list 2>/dev/null | awk 'NR>1{print $1}' | grep -qxF "$1"
+  grep -qxF "$1" < <(ollama list 2>/dev/null | awk 'NR>1{print $1}')
 }
 
 # Vector-corpus size, read straight from w-mcp's memory.db via its own MEMORY_DB

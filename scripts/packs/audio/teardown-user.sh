@@ -30,7 +30,7 @@ as_user() {
 }
 
 # ── Group `realtime` ─────────────────────────────────────────────────────────
-if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx realtime; then
+if grep -qx realtime < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
   if [[ "$AS_ROOT" == 1 ]]; then
     gpasswd -d "$USER_NAME" realtime >/dev/null \
       && info "$USER_NAME removed from group 'realtime'." || warn "gpasswd -d $USER_NAME realtime failed."

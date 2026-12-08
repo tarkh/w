@@ -77,7 +77,7 @@ check_path() {                                  # <kind> <path> <default>
     warn "$kind parent '$parent' does not exist — using default '$dflt' (must a path on / exist)."
     return 1
   fi
-  if findmnt -no OPTIONS --target "$parent" 2>/dev/null | tr ',' '\n' | grep -qx 'noexec'; then
+  if grep -qx 'noexec' < <(findmnt -no OPTIONS --target "$parent" 2>/dev/null | tr ',' '\n'); then
     warn "$kind parent '$parent' is mounted noexec — using default '$dflt' (a venv needs a runnable python)."
     return 1
   fi

@@ -101,7 +101,7 @@ list_variants() {
     }
   ' "$LST"
 }
-layout_exists() { list_layouts | cut -f1 | grep -qxF "$1"; }
+layout_exists() { grep -qxF "$1" < <(list_layouts | cut -f1); }
 
 # The "! option" section lists XKB options as "<name><ws><description>"; we only need the
 # names to validate a group-switch toggle (grp:*_toggle / grp:*_switch etc.).

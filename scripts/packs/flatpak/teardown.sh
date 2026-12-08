@@ -61,7 +61,7 @@ else
 fi
 
 # ── 3. What the user keeps either way ────────────────────────────────────────
-if flatpak remotes --system 2>/dev/null | grep -q '^flathub'; then
+if grep -q '^flathub' < <(flatpak remotes --system 2>/dev/null); then
   info "Kept: the Flathub remote — your installed apps get their updates from it."
   info "  Remove it yourself only if you are done with Flatpak entirely:"
   info "      sudo flatpak remote-delete flathub"

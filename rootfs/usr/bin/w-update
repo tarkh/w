@@ -261,7 +261,7 @@ cmd_plan() {
   aur=$(printf  '%s\n' "$aur_out"  | awk 'NF{c++} END{print c+0}')
   # A kernel package in the repo set means the running kernel is replaced in place
   # → a reboot is needed after the upgrade.
-  if printf '%s\n' "$repo_out" | awk '{print $1}' | grep -qxE 'linux|linux-lts|linux-zen|linux-hardened'; then
+  if grep -qxE 'linux|linux-lts|linux-zen|linux-hardened' < <(awk '{print $1}' <<<"$repo_out"); then
     kernel=true; else kernel=false; fi
   reboot=false; reboot_pending && reboot=true || true
   disk_kb=$(df -Pk / | awk 'NR==2{print $4+0}')

@@ -39,7 +39,7 @@ else
   # Adding a user to a group is root's call (it edits /etc/group). An account
   # catching itself up without root gets the exact command to ask for — a silent
   # skip would leave it prompting for a password on every connect with no clue why.
-  if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx libvirt; then
+  if grep -qx libvirt < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
     info "$USER_NAME is already in group 'libvirt' — nothing to do."
   else
     warn "$USER_NAME is not in group 'libvirt'. Only an administrator can add it:"

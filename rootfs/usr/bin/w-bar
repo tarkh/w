@@ -147,7 +147,7 @@ catalog_tsv() {
   ' "$BAR_JSON"
 }
 
-block_exists() { catalog_tsv | cut -f1 | grep -qxF "$1"; }
+block_exists() { grep -qxF "$1" < <(catalog_tsv | cut -f1); }
 
 # Effective visibility of one block on one output: the output's `show` entry when it
 # has one (so a globally disabled block can be revived on a single output), else the

@@ -52,7 +52,7 @@ put() {
 
 # sbctl's signature check of one file, against its own db key. It exits 0 either way,
 # so the answer is the ✓ mark.
-signed() { sbctl verify "$1" 2>/dev/null | grep -q '✓'; }
+signed() { grep -q '✓' < <(sbctl verify "$1" 2>/dev/null); }
 
 if [[ "$mode" == own ]]; then
   src="$esp/EFI/limine/limine_x64.efi"

@@ -166,7 +166,7 @@ for lang in "${langs[@]}"; do
         [[ -n $help ]] || { err "no help text for $c ($lang)"; exit 1; }
         # The Info: line comes out of the SAME text as the page body, so a page
         # and its TOC entry can never describe the command differently.
-        info="$(printf '%s\n' "$help" | grep -m1 '^Info: ' | sed 's/^Info: //')"
+        info="$(grep -m1 '^Info: ' <<<"$help" | sed 's/^Info: //')"
         [[ -n $info ]] || { err "no Info: line for $c ($lang)"; exit 1; }
         gen_page "$lang" "$c" "$info" "$help"
         printf -- '- [`%s`](reference/%s.md) — %s\n' "$c" "$c" "$info" >>"$toc"

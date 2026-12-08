@@ -83,7 +83,7 @@ EOF
 }
 
 zone_valid() { [[ "$1" =~ ^[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)*$ ]]; }
-zone_known() { timedatectl list-timezones 2>/dev/null | grep -qxF "$1"; }
+zone_known() { grep -qxF "$1" < <(timedatectl list-timezones 2>/dev/null); }
 
 # Emit "<offset>  <Zone>" for every timezone, offset as ±HH:MM for the current date.
 list_zones() {
@@ -182,7 +182,7 @@ cmd_set_time() {
   local t="${1:-}"; [[ -n "$t" ]] || { err "set-time: <\"Y-m-d H:M:S\"> required"; exit 2; }
   need_root
   # timedatectl refuses to set the clock while NTP is on; surface a clear hint.
-  if timedatectl show -p NTP --value 2>/dev/null | grep -qx yes; then
+  if grep -qx yes < <(timedatectl show -p NTP --value 2>/dev/null); then
     die "NTP is on — run 'sudo w-time ntp off' first, then set the time"
   fi
   timedatectl set-time "$t"

@@ -298,7 +298,7 @@ cmd_setup() {
   need_root
   require_sbctl
   # Setup Mode is required to enroll our own Platform Key. Guard against bricking.
-  if ! sbctl status 2>/dev/null | grep -qi 'setup mode.*enabled\|setup mode.*✓'; then
+  if ! grep -qi 'setup mode.*enabled\|setup mode.*✓' < <(sbctl status 2>/dev/null); then
     err "firmware is not in Setup Mode. Clear the existing Secure Boot keys in the"
     err "UEFI setup (Restore Factory Keys → Clear/Delete PK) and re-run 'w-secureboot setup'."
     exit 1

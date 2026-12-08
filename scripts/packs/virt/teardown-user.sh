@@ -37,7 +37,7 @@ if [[ "$AS_ROOT" == 1 ]]; then
 else
   # Removing a user from a group is root's call (it edits /etc/group). An account
   # acting for itself without root gets the exact command to ask for.
-  if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx libvirt; then
+  if grep -qx libvirt < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
     warn "$USER_NAME is in group 'libvirt'. Only an administrator can remove it:"
     warn "    sudo gpasswd -d $USER_NAME libvirt"
     warn "  Membership applies at the next login. Then re-run: w-pack unsetup virt"

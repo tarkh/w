@@ -63,7 +63,7 @@ check_path() {                                  # <kind> <path> <default>
     warn "$kind parent '$parent' does not exist — using default '$dflt'."
     echo "$dflt"; return
   fi
-  if findmnt -no OPTIONS --target "$parent" 2>/dev/null | tr ',' '\n' | grep -qx noexec; then
+  if grep -qx noexec < <(findmnt -no OPTIONS --target "$parent" 2>/dev/null | tr ',' '\n'); then
     warn "$kind parent '$parent' is mounted noexec — using default '$dflt' (a venv needs a runnable python)."
     echo "$dflt"; return
   fi
@@ -210,7 +210,7 @@ fi
 # a library gone — an OpenCV soname bump — since the engine never rebuilds an
 # existing .so on its own.
 PM="$(compgen -G "$VENV/lib/python3*/site-packages/patchmatch" | head -1)"
-if [[ -n "$PM" ]] && { [[ ! -f "$PM/libpatchmatch.so" ]] || ldd "$PM/libpatchmatch.so" | grep -q 'not found'; }; then
+if [[ -n "$PM" ]] && { [[ ! -f "$PM/libpatchmatch.so" ]] || grep -q 'not found' < <(ldd "$PM/libpatchmatch.so"); }; then
   info "Building PatchMatch (canvas infill) against the system OpenCV..."
   pc="$(mktemp -d)"; chmod 755 "$pc"
   if ! pkg-config --exists opencv4 && pkg-config --exists opencv5; then
@@ -219,7 +219,7 @@ if [[ -n "$PM" ]] && { [[ ! -f "$PM/libpatchmatch.so" ]] || ldd "$PM/libpatchmat
   fi
   run_as_invoke env PKG_CONFIG_PATH="$pc" make -s -C "$PM" clean >/dev/null 2>&1
   if run_as_invoke env PKG_CONFIG_PATH="$pc" make -s -C "$PM" >/dev/null 2>&1 \
-     && ! ldd "$PM/libpatchmatch.so" | grep -q 'not found'; then
+     && ! grep -q 'not found' < <(ldd "$PM/libpatchmatch.so"); then
     info "PatchMatch built."
   else
     rm -f "$PM/libpatchmatch.so"

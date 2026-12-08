@@ -8,6 +8,22 @@ missing or empty section fails the release.
 Written for the people running W, not for the people writing it: say what changed
 for them and what they have to do about it, not which files moved.
 
+## v0.27.1
+
+- **The downloadable ISO is being rebuilt again.** The nightly build had been failing
+  since December 6, so the image on the releases page stayed at the December 5 build.
+  The cause was outside W: a newer shellcheck added a check the build gate
+  failed on, and a short outage of the Gradle plugin service broke the build of the
+  Limine packages. Both are handled now. If the Limine packages are built on your own
+  machine (a repair run without the bundled package repository), a brief network
+  failure during that build is now retried instead of failing it.
+- A rare race could make a check report "not found" for something that was there:
+  a time zone, locale or keyboard layout (`w-time`, `w-locale`, `w-keyboard`), a bar
+  block (`w-bar`), an Ollama model (`w-ai`), the NTP and metered-connection state,
+  the Secure Boot setup checks, and the group and mount checks in the W-Pack
+  install and removal scripts. Those checks no longer depend on timing. Nothing
+  to do on your side.
+
 ## v0.27.0
 
 - **Two new system themes: `borg` and `peaks`.** `borg` is a dark green circuit-cube

@@ -41,7 +41,7 @@ else
   # Adding a user to a group is root's call (it edits /etc/group). An account
   # catching itself up without root gets the exact command to ask for — a silent
   # skip would leave it unable to write models with no clue why.
-  if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx w-ai; then
+  if grep -qx w-ai < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
     info "$USER_NAME is already in group 'w-ai' — nothing to do."
   else
     warn "$USER_NAME is not in group 'w-ai'. Only an administrator can add it:"

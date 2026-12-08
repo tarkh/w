@@ -55,7 +55,7 @@ list_locales() {
   [[ -r "$SUPPORTED" ]] || die "$SUPPORTED not found (glibc missing?)"
   awk '$2=="UTF-8"{print $1}' "$SUPPORTED" | sort -u
 }
-locale_supported() { list_locales | grep -qxF "$1"; }
+locale_supported() { grep -qxF "$1" < <(list_locales); }
 
 cmd_status() {
   local lang=""

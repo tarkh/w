@@ -100,7 +100,7 @@ else
   # Adding a user to a group is root's call (it edits /etc/group). An account
   # catching itself up without root gets the exact command to ask for — a silent
   # skip would leave it without renice/ioprio with no clue why.
-  if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx gamemode; then
+  if grep -qx gamemode < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
     info "$USER_NAME is already in group 'gamemode' — nothing to do."
   else
     warn "$USER_NAME is not in group 'gamemode'. Only an administrator can add it:"

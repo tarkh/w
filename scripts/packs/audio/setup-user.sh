@@ -33,7 +33,7 @@ as_user() {
 }
 
 # ── 1. Group `realtime` ──────────────────────────────────────────────────────
-if id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx realtime; then
+if grep -qx realtime < <(id -nG "$USER_NAME" | tr ' ' '\n'); then
   info "$USER_NAME is already in group 'realtime'."
 elif [[ "$AS_ROOT" == 1 ]]; then
   gpasswd -a "$USER_NAME" realtime >/dev/null \
