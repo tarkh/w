@@ -14,7 +14,7 @@
 #          boot) or signed, which is worse: it boots an edited limine.conf (the ESP is
 #          not encrypted) with the same signer in PCR7, so TPM2 hands out the disk key.
 #   shim — the firmware keeps its factory keys; sbctl's db cert sits in shim's MokList.
-#          Microsoft-signed shim (Fedora's, AUR shim-signed) loads grubx64.efi from its
+#          Microsoft-signed shim (Fedora's, W-vendored shim-signed) loads grubx64.efi from its
 #          own directory, and shim refuses a second stage without a .sbat section —
 #          which upstream Limine does not carry. So grubx64.efi is Limine + .sbat + the
 #          enrolled config hash, signed with sbctl's db key. Laid out twice: EFI/W/

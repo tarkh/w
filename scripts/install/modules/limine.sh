@@ -95,7 +95,7 @@ MOK_CODE=""
 MOK_FROM_DISK=""
 limine_secureboot() {
   ui_info "Secure Boot is enforcing — setting up shim and this machine's key..."
-  # shim-signed is AUR: prebuilt in the medium's w-repo (build-iso.sh).
+  # shim-signed is vendored by W (packages/vendor), prebuilt in the medium's w-repo.
   local pkg; pkg="$(ls /root/w-repo/shim-signed-*.pkg.tar.* 2>/dev/null | head -1 || true)"
   [[ -n "$pkg" ]] || die "shim-signed is missing from the medium's w-repo — cannot boot under Secure Boot."
   cp "$pkg" "$MNT/var/tmp/"
@@ -489,6 +489,16 @@ mod_limine() {
   local mnt="${MNT:-}"
   local esp="${mnt}/boot/efi"
 
+  # Live, the flag must not pick the bootloader: w-sync routes every change to this
+  # file (and to the vendored shim) to `--limine` on EVERY edge machine, and on a GRUB
+  # install this module would pull Limine, its ESP-deploying hooks and
+  # /etc/default/limine — converting the machine behind the user's back. The Limine
+  # path's own marker decides, exactly as apply_bootloader does (mod_grub mirrors it).
+  if [[ -z "$mnt" && ! -f "${W_LIMINE_DEFAULT:-/etc/default/limine}" ]]; then
+    ui_info "Not a Limine system (no /etc/default/limine) — skipping the Limine module."
+    return 0
+  fi
+
   # Config-hash enrollment (ENABLE_ENROLL_LIMINE_CONFIG) is never turned on at install.
   # If it were, Limine would immediately enforce the BLAKE2B of limine.conf and HALT
   # before its UI on any change that isn't perfectly re-enrolled — while the firmware is
@@ -507,7 +517,7 @@ mod_limine() {
   ui_info "Installing Limine bootloader..."
   # Official packages (limine + Secure Boot + TPM2 tooling). AUR hooks are live-only.
   # mokutil + binutils (objcopy/objdump) serve Secure Boot through shim (w-secureboot,
-  # w-secureboot-stage); shim-signed itself is AUR — live-only, with the hook pair below.
+  # w-secureboot-stage); shim-signed itself is vendored by W — live-only, below the hook pair.
   w_pac -S --noconfirm --needed limine sbctl tpm2-tools mokutil binutils
   if [[ -z "$mnt" ]]; then
     # Live: pull the AUR automation (kernel-entry hooks + snapper bridge). This is
@@ -548,24 +558,29 @@ mod_limine() {
       fi
       rm -rf "$staged"
     fi
-    # Microsoft-signed shim (Fedora's, repackaged by AUR shim-signed) for Secure Boot
-    # on the firmware's factory keys — `w-secureboot enable` without Setup Mode. Not
-    # the boot path until that mode is on (w-secureboot refuses it without shim), so a
-    # missing package is a WARN. Prebuilt in w-repo by build-iso.sh; otherwise built
-    # here through the same seam (it only unpacks an RPM — seconds).
-    if ! pacman -Q shim-signed &>/dev/null; then
-      local shim_pkg
-      shim_pkg="$(ls /var/lib/w/w-repo/shim-signed-*.pkg.tar.* 2>/dev/null | head -1 || true)"
+    # Microsoft-signed shim (Fedora's, vendored in packages/vendor/shim-signed — see
+    # PROVENANCE there) for Secure Boot on the firmware's factory keys: `w-secureboot
+    # enable` without Setup Mode. Not the boot path until that mode is on, so a missing
+    # package is a WARN. Installed when absent or older than the vendored one — which
+    # is how a deliberate shim bump reaches installed machines (w-sync → --limine);
+    # the pacman hook then restages it on the ESP. Same version prebuilt in w-repo →
+    # that file; otherwise built here from the vendored directory (offline, seconds).
+    local shim_want shim_have
+    shim_want="$(w_vendor_version shim-signed)"
+    shim_have="$(pacman -Q shim-signed 2>/dev/null | awk '{print $2}' || true)"
+    if [[ -n "$shim_want" ]] && { [[ -z "$shim_have" ]] || (( $(vercmp "$shim_have" "$shim_want") < 0 )); }; then
+      local shim_pkg shim_staged=""
+      shim_pkg="$(ls /var/lib/w/w-repo/shim-signed-"$shim_want"-*.pkg.tar.* 2>/dev/null | head -1 || true)"
       if [[ -z "$shim_pkg" ]]; then
-        local shim_staged; shim_staged="$(mktemp -d -p /var/tmp)"
+        shim_staged="$(mktemp -d -p /var/tmp)"
         w_aur_build "$shim_staged" shim-signed || true
         shim_pkg="$(ls "$shim_staged"/shim-signed-*.pkg.tar.* 2>/dev/null | head -1 || true)"
       fi
-      [[ -n "$shim_pkg" ]] && { pacman -U --noconfirm --needed "$shim_pkg" || true; }
-      [[ -n "${shim_staged:-}" ]] && rm -rf "$shim_staged"
-      pacman -Q shim-signed &>/dev/null \
-        || echo "WARN: shim-signed is not installed — Secure Boot on the firmware's factory keys (shim) is unavailable."
+      [[ -n "$shim_pkg" ]] && { pacman -U --noconfirm "$shim_pkg" || true; }
+      [[ -n "$shim_staged" ]] && rm -rf "$shim_staged"
     fi
+    pacman -Q shim-signed &>/dev/null \
+      || echo "WARN: shim-signed is not installed — Secure Boot on the firmware's factory keys (shim) is unavailable."
     limine_migrate_secureboot_mode
     # Config-hash guard at shutdown (rootfs ships the unit; a no-op without a mode).
     # Live only: Secure Boot is turned on after firstboot, which always runs this.

@@ -16,7 +16,7 @@ sources:
   - path: .claude/library/w-ssh.md
     sha256: b1a094a3801dad4efdd25e9e56439883f0e2a3d71cde53a717ca77597bb8ca2b
   - path: .claude/library/package-limine.md
-    sha256: 2acfee9e62d4c73216008833895c914e161af7a708d707a458253034aa403230
+    sha256: 88ee710fc1e80c0a0f6c9f2cae386284c00391441ee9a56009033283b0f53f76
 tools:
   - w_fwupd_refresh
 ---
@@ -226,7 +226,11 @@ fallback, with **Limine** as the bootloader and snapshot-boot support. Two tools
   is signed with sbctl's db key, generated on this machine; the **mode** says who trusts it
   and `enable` picks it from the firmware (`status` shows the mode, porcelain field 5):
   - `shim` — firmware keeps its factory keys (the usual laptop). Microsoft-signed shim
-    (Fedora's, package `shim-signed`) boots Limine, and W's key goes into shim's MokList:
+    (Fedora's, package `shim-signed` — shipped by W itself, byte-identical to Fedora's
+    release; it changes only with a W update, never with `yay`/a system update, and the
+    same shim never needs a TPM reseal; yay's `Packages not in AUR: shim-signed` is expected
+    and harmless — never install AUR `shim-signed-bin`, it replaces W's shim) boots Limine,
+    and W's key goes into shim's MokList:
     after the first `enable` the user reboots, the blue *Shim UEFI key management* menu
     opens by itself → Enroll MOK → Continue → Yes → the one-time code `enable` printed (not
     echoed) → Reboot, all within 5 minutes (the firmware watchdog then reboots and the

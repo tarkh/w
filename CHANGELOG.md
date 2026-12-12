@@ -8,6 +8,24 @@ missing or empty section fails the release.
 Written for the people running W, not for the people writing it: say what changed
 for them and what they have to do about it, not which files moved.
 
+## v0.27.2
+
+- **The Secure Boot shim now ships with W.** On a machine that boots with Secure Boot
+  through shim (a laptop that keeps its factory keys), the Microsoft-signed shim came
+  from the AUR package `shim-signed` — which has since been renamed and now points at
+  a Fedora build that no longer exists. W now carries Fedora's released shim (16.1-7)
+  in its own tree, byte for byte, with its origin recorded and checked. This update
+  replaces the installed `shim-signed` package with W's copy; the shim itself is the
+  same, so the disk keeps unlocking through the TPM and nothing has to be re-enrolled.
+  Nothing to do on your side. `yay` now says `Packages not in AUR: shim-signed` — that
+  is expected. Don't install the AUR's `shim-signed-bin`: it replaces W's shim with a
+  different build.
+- **An update now only touches the bootloader your machine actually uses.** An update
+  that changed the Limine setup could also be applied to a machine that boots with
+  GRUB, and the other way round. Each machine now skips the other bootloader's
+  setup. Machines with Limine also stop regenerating an unused GRUB configuration
+  on every update.
+
 ## v0.27.1
 
 - **The downloadable ISO is being rebuilt again.** The nightly build had been failing

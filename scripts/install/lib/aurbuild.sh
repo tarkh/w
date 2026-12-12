@@ -45,6 +45,19 @@
 W_GRADLE_RESCUE_VER="9.7.1"
 W_GRADLE_RESCUE_SHA256="acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a"
 
+# ── Vendored packages ─────────────────────────────────────────────────────────
+# packages/vendor/<pkg>/ — packages W ships itself instead of taking from the AUR
+# (Fedora's Microsoft-signed shim: its AUR package was renamed and pointed at a
+# build Fedora deleted). Resolved from this file, so it works from the dev tree, the
+# installer's /root/w and an installed machine's W checkout alike.
+W_VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/packages/vendor"
+
+# Version (pkgver-pkgrel) of a vendored package, read from its PKGBUILD without
+# sourcing it — callers compare it to what pacman has installed (vercmp).
+w_vendor_version() {
+  sed -n -e 's/^pkgver=//p' -e 's/^pkgrel=//p' "$W_VENDOR_DIR/$1/PKGBUILD" 2>/dev/null | paste -sd-
+}
+
 # Reporting shims resolved at CALL time, not at source time: apply.sh defines
 # info() after it sources its modules, and the installer calls it ui_info().
 _wa_info() {
@@ -163,7 +176,13 @@ _wa_one() {
   local pkg="$1" work="$2" outdir="$3" builder="$4"
   local dir="$work/$pkg"
 
-  w_aur_clone "$pkg" "$dir" || { _wa_warn "$pkg: clone failed"; return 1; }
+  # A package W vendors (packages/vendor/<pkg>, e.g. Fedora's signed shim) builds from
+  # that directory — its sources sit next to the PKGBUILD, nothing is fetched.
+  if [[ -f "$W_VENDOR_DIR/$pkg/PKGBUILD" ]]; then
+    cp -R "$W_VENDOR_DIR/$pkg" "$dir"
+  else
+    w_aur_clone "$pkg" "$dir" || { _wa_warn "$pkg: clone failed"; return 1; }
+  fi
   # `if`, not `[[ … ]] && …`: the && list returns 1 when there is no build user,
   # and callers run under `set -e` (that shape has aborted apply.sh mid-module before).
   if [[ -n "$builder" ]]; then chown -R "$builder:$builder" "$dir"; fi
@@ -228,7 +247,7 @@ w_aur_build() {
   work="$(mktemp -d -p /var/tmp)"
   chmod 755 "$work"   # mktemp -d is 0700; the build user has to get in here
   for pkg in "$@"; do
-    _wa_info "Building $pkg from AUR..."
+    if [[ -f "$W_VENDOR_DIR/$pkg/PKGBUILD" ]]; then _wa_info "Building $pkg from W's vendored copy..."; else _wa_info "Building $pkg from AUR..."; fi
     # Keep going after a failure instead of breaking: these are independent packages
     # of unequal importance (on the Limine path one is the boot path and the other is
     # a snapshot feature), so a caller that can use a partial result must be given one.

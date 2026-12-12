@@ -1125,6 +1125,17 @@ if [[ -n "$SB_MODE" ]] && (( FAILED == 0 )); then
          objdump -h $g | grep -q " \.sbat " || { echo "$g: no .sbat"; exit 1; }
        done
        cmp -s $e/EFI/BOOT/BOOTX64.EFI /usr/share/shim-signed/shimx64.efi || { echo "the fallback is not shim"; exit 1; }'
+    # A shim package (re)install is how a vendored shim bump reaches a machine: the
+    # pacman hook restages the loaders while TPM2 is sealed to PCR7. The installed
+    # shim must be the vendored bytes (packages/vendor/shim-signed), the ESP must
+    # carry it, and S6 unlocks headless only if PCR7 survived the restage.
+    want="$(awk '$2 == "shimx64.efi" {print $1}' "$PROJECT_DIR/packages/vendor/shim-signed/SHA256SUMS")"
+    assert "a shim-signed reinstall restages W's vendored shim (PCR7 checked by S6)" \
+      'pacman -U --noconfirm /var/lib/w/w-repo/shim-signed-*.pkg.tar.* &>/dev/null || { echo "reinstall failed"; exit 1; }
+       [ "$(sha256sum /usr/share/shim-signed/shimx64.efi | cut -d" " -f1)" = "'"$want"'" ] || { echo "not the vendored shim"; exit 1; }
+       for f in W/shimx64.efi BOOT/BOOTX64.EFI; do
+         cmp -s /boot/efi/EFI/$f /usr/share/shim-signed/shimx64.efi || { echo "EFI/$f is not the packaged shim"; exit 1; }
+       done'
     entry='EFI.W.shimx64.efi'
   else
     assert "after limine-update, the fallback is the signed, hash-enrolled Limine" \

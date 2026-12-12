@@ -1,0 +1,24 @@
+# W Linux — Fedora's Microsoft-signed shim + MokManager, vendored byte for byte.
+# Where the files come from and how that is proven: PROVENANCE next to this file and
+# `w-vendor-shim verify --online` (devtools). Built by W's AUR seam
+# (scripts/install/lib/aurbuild.sh) straight from this directory — no network, no
+# AUR. The sums are written by `w-vendor-shim fetch`, never by hand.
+pkgname=shim-signed
+pkgver=16.1+fedora+7
+pkgrel=2
+pkgdesc="Fedora's Microsoft-signed shim and MokManager (vendored by W)"
+arch=('x86_64')
+url='https://github.com/rhboot/shim'
+license=('BSD-2-Clause')
+options=('!strip' '!debug')
+# Fedora's two files first (w-vendor-shim rewrites their sums), then shim's licence
+# from the upstream tag (github.com/rhboot/shim, 16.1 = dad4f207) — the RPM has none.
+source=(shimx64.efi mmx64.efi COPYRIGHT)
+sha256sums=('351e131d3c4a636704e9cae7d1296baf8a05beca9922cfebbfa48933c9bf1ad3'
+            'ed4442fa88cccba3a9e6a32d21a8f4c56bf5aab184f1fb9aadde8d3a9d04dc27'
+            '15edf527919ddcb2f514ab9d16ad07ef219e4bb490e0b79560be510f0c159cc2')
+
+package() {
+	install -Dm0644 -t "$pkgdir/usr/share/shim-signed/" shimx64.efi mmx64.efi
+	install -Dm0644 COPYRIGHT "$pkgdir/usr/share/licenses/$pkgname/COPYRIGHT"
+}

@@ -62,6 +62,7 @@ site/*				--skip
 *.md				--skip
 LICENSE*			--skip
 .gitignore			--skip
+.gitattributes			--skip
 release.conf			--skip
 scripts/install.sh		--skip
 scripts/install/steps.conf	--skip
@@ -109,6 +110,9 @@ scripts/install/lib/*		--all
 scripts/install/modules/*	AUTO
 
 # ── package lists ───────────────────────────────────────────────────────────────
+# Vendored Fedora shim (packages/vendor/shim-signed): mod_limine installs it when the
+# vendored version is newer — must precede the package-list rule (first match wins).
+packages/vendor/shim-signed/*	--limine
 packages/*			--packages
 
 # ── W-Packs bundle tree → restage it (mod_packs rsyncs scripts/packs → /usr/share) ─

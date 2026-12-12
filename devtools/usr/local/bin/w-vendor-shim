@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""w-vendor-shim — W Linux DEV-ONLY: vendor Fedora's Microsoft-signed shim, prove it untouched.
+
+W ships Fedora's shim byte for byte from packages/vendor/shim-signed/ (pacman package
+`shim-signed`, built from the PKGBUILD there — no network, no AUR). A signed shim
+cannot be built, only unpacked, so "prebuilt" here just means "these exact bytes",
+and this tool is how those bytes get in and how anyone proves they are Fedora's:
+
+  verify [--online]   Offline (check.sh suite `vendor`): SHA256SUMS = the files = the
+                      PKGBUILD's sums; every Authenticode signature checked by hand —
+                      image hash, signed attributes, signer key, chain up to a PINNED
+                      anchor: shimx64.efi to BOTH Microsoft UEFI CA 2011 and 2023 (the
+                      firmware db certs), mmx64.efi to the Fedora Secure Boot CA; a
+                      .sbat section in both. --online also re-downloads the RPM named
+                      in PROVENANCE and compares it and its payload byte for byte.
+  fetch <ver>-<rel>   e.g. `fetch 16.1-7`: the RPM Fedora signed (koji data/signed/),
+                      `rpmkeys --checksig` against Fedora's published keys, unpack,
+                      verify as above (a shim missing either Microsoft signature is
+                      refused), print the PCR7 impact against the vendored one, then
+                      write the files, SHA256SUMS, PROVENANCE and the PKGBUILD.
+
+Why the signatures are checked here rather than with sbverify: sbverify trusts the
+self-signed root a signature carries, so it reports "OK" for shim against ANY
+certificate, a random one included. openssl cms cannot parse Authenticode's PKCS#7
+content at all. Needs python-pefile + python-cryptography; fetch also rpm-tools.
+"""
+
+import hashlib
+import importlib.util
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from cryptography import x509
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
+
+
+def _repo():
+    for start in (Path.cwd(), Path(__file__).resolve().parent):
+        for d in (start, *start.parents):
+            if (d / "packages/vendor/shim-signed").is_dir():
+                return d
+    sys.exit(
+        "w-vendor-shim: run from the W repo (packages/vendor/shim-signed not found)"
+    )
+
+
+REPO = _repo()
+VENDOR = REPO / "packages/vendor/shim-signed"
+KOJI = "https://kojipkgs.fedoraproject.org/packages/shim"
+FEDORA_KEYS = "https://fedoraproject.org/fedora.gpg"
+# Anchors, pinned by SHA-256: the two Microsoft certs a firmware db holds for third-
+# party UEFI code, and the Fedora CA whose key shim embeds to trust MokManager.
+ANCHORS = {
+    "ms-uefi-ca-2011.pem": "48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507",
+    "ms-uefi-ca-2023.pem": "f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901",
+    "fedora-secureboot-ca-2020.pem": "a3b384810d48f1666d5df01c0684c5f5325b57ef5dee5223d9bf66aeefef332e",
+}
+# Every anchor listed must verify at least one signature of the file.
+FILES = {
+    "shimx64.efi": ("ms-uefi-ca-2011.pem", "ms-uefi-ca-2023.pem"),
+    "mmx64.efi": ("fedora-secureboot-ca-2020.pem",),
+}
+OID_SHA256 = "2.16.840.1.101.3.4.2.1"
+OID_MESSAGE_DIGEST = "1.2.840.113549.1.9.4"
+
+_spec = importlib.util.spec_from_file_location(
+    "pe_authenticode", REPO / "scripts/pe-authenticode.py"
+)
+pe_authenticode = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pe_authenticode)
+import pefile  # after pe-authenticode.py: the same dependency, imported once it loaded
+
+
+def die(msg):
+    sys.exit(f"w-vendor-shim: {msg}")
+
+
+# ── DER: just enough to walk PKCS#7 SignedData ───────────────────────────────
+def tlv(b, i=0):
+    """(tag, start of value, end of value) of the element at b[i]."""
+    tag, n = b[i], b[i + 1]
+    j = i + 2
+    if n & 0x80:
+        k = n & 0x7F
+        n = int.from_bytes(b[j : j + k], "big")
+        j += k
+    return tag, j, j + n
+
+
+def kids(b, i=0):
+    """The elements inside the constructed element at b[i], as (offset, tag, vs, ve)."""
+    _, s, e = tlv(b, i)
+    out = []
+    while s < e:
+        t, vs, ve = tlv(b, s)
+        out.append((s, t, vs, ve))
+        s = ve
+    return out
+
+
+def oid(b):
+    v = list(b)
+    parts, n = [str(v[0] // 40), str(v[0] % 40)], 0
+    for x in v[1:]:
+        n = (n << 7) | (x & 0x7F)
+        if not x & 0x80:
+            parts.append(str(n))
+            n = 0
+    return ".".join(parts)
+
+
+# ── Authenticode ─────────────────────────────────────────────────────────────
+def signatures(path):
+    """The PKCS#7 blobs in the PE certificate table (one per WIN_CERTIFICATE)."""
+    data = path.read_bytes()
+    pe = pefile.PE(data=data, fast_load=True)
+    sec = pe.OPTIONAL_HEADER.DATA_DIRECTORY[
+        pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_SECURITY"]
+    ]
+    pos, end, out = sec.VirtualAddress, sec.VirtualAddress + sec.Size, []
+    while pos < end:
+        ln = int.from_bytes(data[pos : pos + 4], "little")
+        out.append(data[pos + 8 : pos + ln])
+        pos += (ln + 7) & ~7
+    return out
+
+
+def val(b, el):
+    return b[el[2] : el[3]]
+
+
+def signed_data(blob):
+    """(SpcIndirectDataContent, embedded certs, SignerInfo children, signer cert)."""
+    sd = kids(blob, kids(blob)[1][2])  # ContentInfo → [0] EXPLICIT → SignedData
+    at = kids(blob, sd[2][0])[1][
+        2
+    ]  # contentInfo → [0] EXPLICIT → SpcIndirectDataContent
+    spc = (at, *tlv(blob, at))
+    certs = (
+        [
+            x509.load_der_x509_certificate(blob[o:ve])
+            for o, _, _, ve in kids(blob, sd[3][0])
+        ]
+        if sd[3][1] == 0xA0
+        else []
+    )
+    si = kids(blob, kids(blob, sd[-1][0])[0][0])  # signerInfos SET → the one SignerInfo
+    issuer, serial = kids(blob, si[1][0])
+    leaf = next(
+        (
+            c
+            for c in certs
+            if c.serial_number == int.from_bytes(val(blob, serial), "big")
+            and c.issuer.public_bytes() == blob[issuer[0] : issuer[3]]
+        ),
+        None,
+    )
+    return spc, certs, si, leaf
+
+
+def check_signature(blob, image_hash, anchors):
+    """Names of the anchors this one signature chains to ([] = a broken signature)."""
+    spc, certs, si, leaf = signed_data(blob)
+    alg, dig = kids(
+        blob, kids(blob, spc[0])[1][0]
+    )  # SpcIndirectDataContent.messageDigest
+    if (
+        oid(val(blob, kids(blob, alg[0])[0])) != OID_SHA256
+        or val(blob, dig).hex() != image_hash
+    ):
+        return []
+    attrs = next(x for x in si if x[1] == 0xA0)
+    md = None
+    for a in kids(blob, attrs[0]):
+        a_oid, a_val = kids(blob, a[0])
+        if oid(val(blob, a_oid)) == OID_MESSAGE_DIGEST:
+            md = val(blob, kids(blob, a_val[0])[0])
+    # Authenticode digests the SpcIndirectDataContent's value, not its tag+length.
+    if leaf is None or md != hashlib.sha256(val(blob, spc)).digest():
+        return []
+    sig = val(blob, next(x for x in si[si.index(attrs) + 1 :] if x[1] == 0x04))
+    signed = b"\x31" + blob[attrs[0] + 1 : attrs[3]]  # [0] IMPLICIT → SET OF, as signed
+    try:
+        leaf.public_key().verify(sig, signed, padding.PKCS1v15(), hashes.SHA256())
+    except InvalidSignature:
+        return []
+    hit, cert, seen = [], leaf, set()
+    while cert is not None and cert.fingerprint(hashes.SHA256()) not in seen:
+        seen.add(cert.fingerprint(hashes.SHA256()))
+        hit += [name for name, anchor in anchors.items() if issued_by(cert, anchor)]
+        cert = next(
+            (c for c in certs if c.subject == cert.issuer and c is not cert), None
+        )
+    return hit
+
+
+def issued_by(cert, anchor):
+    try:
+        cert.verify_directly_issued_by(anchor)  # raises on a name or signature mismatch
+    except (ValueError, TypeError, InvalidSignature):
+        return False
+    return True
+
+
+def load_anchors():
+    out = {}
+    for name, fpr in ANCHORS.items():
+        cert = x509.load_pem_x509_certificate((VENDOR / "anchors" / name).read_bytes())
+        if cert.fingerprint(hashes.SHA256()).hex() != fpr:
+            die(
+                f"anchor {name} does not match its pinned SHA-256 — refusing to trust it"
+            )
+        out[name] = cert
+    return out
+
+
+def sections(path):
+    pe = pefile.PE(str(path), fast_load=True)
+    return {
+        s.Name.rstrip(b"\0").decode(): s.get_data().rstrip(b"\0") for s in pe.sections
+    }
+
+
+def verify_dir(d, anchors):
+    """Problems found in the .efi files under d ([] = all good)."""
+    bad = []
+    for f, need in FILES.items():
+        p = d / f
+        if not p.is_file():
+            bad.append(f"{f}: missing")
+            continue
+        h = pe_authenticode.authenticode(str(p))
+        chained = {n for s in signatures(p) for n in check_signature(s, h, anchors)}
+        for n in need:
+            if n not in chained:
+                bad.append(f"{f}: no valid signature chaining to {n}")
+        if ".sbat" not in sections(p):
+            bad.append(
+                f"{f}: no .sbat section (shim would refuse it / it is not Fedora's)"
+            )
+    return bad
+
+
+def sums(d):
+    return {f: hashlib.sha256((d / f).read_bytes()).hexdigest() for f in FILES}
+
+
+def read_sums():
+    out = {}
+    for line in (VENDOR / "SHA256SUMS").read_text().splitlines():
+        h, f = line.split()
+        out[f] = h
+    return out
+
+
+def pkgbuild_sums():
+    m = re.search(r"sha256sums=\(([^)]*)\)", (VENDOR / "PKGBUILD").read_text())
+    return re.findall(r"[0-9a-f]{64}", m.group(1)) if m else []
+
+
+def pkgbuild_sources():
+    m = re.search(r"source=\(([^)]*)\)", (VENDOR / "PKGBUILD").read_text())
+    return re.findall(r"[\w.-]+", m.group(1)) if m else []
+
+
+def provenance():
+    return dict(
+        re.findall(
+            r"^([a-z0-9_]+): (.*)$", (VENDOR / "PROVENANCE").read_text(), re.MULTILINE
+        )
+    )
+
+
+# ── fetch helpers ────────────────────────────────────────────────────────────
+def get(url, dest=None, quiet=False):
+    """The body of url (also written to dest); with quiet, None on a missing page."""
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r:
+            data = r.read()
+    except urllib.error.URLError:
+        if quiet:
+            return None
+        raise
+    if dest:
+        Path(dest).write_bytes(data)
+    return data
+
+
+def signed_rpm_url(ver, rel):
+    base = f"{KOJI}/{ver}/{rel}/data/signed/"
+    keys = re.findall(r'href="([0-9a-f]{8})/"', (get(base, quiet=True) or b"").decode())
+    if not keys:
+        die(
+            f"koji has no Fedora-signed copy of shim-{ver}-{rel} (deleted or never released?)"
+        )
+    return [f"{base}{k}/x86_64/shim-x64-{ver}-{rel}.x86_64.rpm" for k in keys]
+
+
+def checksig(rpm, tmp):
+    """rpmkeys verdict on the RPM, against Fedora's published keys only."""
+    tmp = Path(tmp)
+    (tmp / "rpmroot").mkdir()
+    (tmp / "gnupg").mkdir(mode=0o700)
+    get(FEDORA_KEYS, tmp / "fedora.gpg")
+    # fedora.gpg is a binary keyring; rpmkeys only imports armored keys.
+    gpg = ["gpg", "--homedir", str(tmp / "gnupg"), "--batch", "-q"]
+    subprocess.run(
+        [*gpg, "--import", str(tmp / "fedora.gpg")], check=True, capture_output=True
+    )
+    keys = subprocess.run(
+        [*gpg, "--export", "--armor"], check=True, capture_output=True
+    ).stdout
+    (tmp / "fedora.asc").write_bytes(keys)
+    subprocess.run(
+        [
+            "rpmkeys",
+            "--root",
+            str(tmp / "rpmroot"),
+            "--import",
+            str(tmp / "fedora.asc"),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    r = subprocess.run(
+        ["rpmkeys", "--root", str(tmp / "rpmroot"), "--checksig", "-v", str(rpm)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    lines = [ln.strip() for ln in r.stdout.splitlines()[1:] if ln.strip()]
+    sig = [ln for ln in lines if "signature" in ln.lower()]
+    if r.returncode != 0 or not sig or any(not ln.endswith(": OK") for ln in lines):
+        die(f"Fedora's signature on {rpm.name} does not verify:\n{r.stdout}{r.stderr}")
+    return "; ".join(sig)
+
+
+def unpack(rpm, ver, rel, out):
+    # Whole archive: in the cpio, shimx64.efi is a hard link to EFI/BOOT/BOOTX64.EFI,
+    # which a member-by-member extract cannot resolve.
+    tree = out / "rpm"
+    tree.mkdir()
+    subprocess.run(["bsdtar", "-xf", str(rpm), "-C", str(tree)], check=True)
+    for f in FILES:
+        (tree / f"usr/lib/efi/shim/{ver}-{rel}/EFI/fedora" / f).rename(out / f)
+
+
+def pcr7_view(d):
+    """What of shim lands in PCR7 under W's shim mode: who signed it (the db authority
+    the firmware logs) and the SbatLevel it may write. The binary's hash does not."""
+    issuers = sorted(
+        {
+            leaf.issuer.rfc4514_string()
+            for b in signatures(d / "shimx64.efi")
+            for leaf in [signed_data(b)[3]]
+            if leaf is not None
+        }
+    )
+    return issuers, sections(d / "shimx64.efi").get(".sbatlevel", b"")
+
+
+# ── commands ─────────────────────────────────────────────────────────────────
+def cmd_verify(online):
+    anchors = load_anchors()
+    bad = verify_dir(VENDOR, anchors)
+    recorded, actual, pkgb = read_sums(), sums(VENDOR), pkgbuild_sums()
+    for f in FILES:
+        if recorded.get(f) != actual[f]:
+            bad.append(f"{f}: sha256 differs from SHA256SUMS")
+    n = len(
+        FILES
+    )  # the PKGBUILD lists Fedora's files first; COPYRIGHT (not Fedora's) after
+    if pkgbuild_sources()[:n] != list(FILES) or pkgb[:n] != [
+        recorded.get(f) for f in FILES
+    ]:
+        bad.append("PKGBUILD source=/sha256sums= do not match SHA256SUMS")
+    if online and not bad:
+        p = provenance()
+        with tempfile.TemporaryDirectory() as tmp:
+            rpm = Path(tmp) / "shim.rpm"
+            get(p["rpm_url"], rpm)
+            if hashlib.sha256(rpm.read_bytes()).hexdigest() != p["rpm_sha256"]:
+                bad.append("the RPM at rpm_url differs from rpm_sha256 in PROVENANCE")
+            else:
+                ver, rel = p["nvr"].removeprefix("shim-").rsplit("-", 1)
+                unpack(rpm, ver, rel, Path(tmp))
+                if sums(Path(tmp)) != actual:
+                    bad.append(
+                        "the vendored files differ from the ones inside Fedora's RPM"
+                    )
+    for b in bad:
+        print(f"FAIL  {b}")
+    if bad:
+        return 1
+    print(
+        f"OK    {', '.join(FILES)}: sha256 pinned, Authenticode valid to "
+        f"{', '.join(sorted({a for n in FILES.values() for a in n}))}"
+        + ("; identical to Fedora's RPM" if online else "")
+    )
+    return 0
+
+
+def cmd_fetch(nvr):
+    m = re.fullmatch(r"(?:shim-)?([\d.]+)-([\d.]+)", nvr)
+    if not m:
+        die("fetch takes <version>-<release>, e.g. 16.1-7")
+    ver, rel = m.groups()
+    anchors = load_anchors()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        rpm = tmp / "shim.rpm"
+        url = next(
+            (
+                u
+                for u in signed_rpm_url(ver, rel)
+                if get(u, rpm, quiet=True) is not None
+            ),
+            None,
+        )
+        if url is None:
+            die(f"no downloadable signed RPM for shim-{ver}-{rel}")
+        verdict = checksig(rpm, tmp)
+        unpack(rpm, ver, rel, tmp)
+        bad = verify_dir(tmp, anchors)
+        if bad:
+            die("refusing this shim:\n  " + "\n  ".join(bad))
+        new_iss, new_lvl = pcr7_view(tmp)
+        if (VENDOR / "shimx64.efi").is_file():
+            old_iss, old_lvl = pcr7_view(VENDOR)
+            same = old_iss == new_iss and old_lvl == new_lvl
+            print(
+                "PCR7 impact: "
+                + (
+                    "none (same signers, same SbatLevel)"
+                    if same
+                    else "LIKELY — shim-mode machines with TPM2 will ask for the passphrase once "
+                    "after the update (then `w-crypt reenroll-tpm`)"
+                )
+            )
+            if not same:
+                print(
+                    f"  signers:   {old_iss} → {new_iss}\n  sbatlevel changed: {old_lvl != new_lvl}"
+                )
+        h = sums(tmp)
+        for f in FILES:
+            (VENDOR / f).write_bytes((tmp / f).read_bytes())
+        (VENDOR / "SHA256SUMS").write_text("".join(f"{h[f]}  {f}\n" for f in FILES))
+        sbat = sections(tmp / "shimx64.efi")[".sbat"].decode().strip()
+        (VENDOR / "PROVENANCE").write_text(f"""\
+# Fedora's Microsoft-signed shim, vendored verbatim. Written by w-vendor-shim fetch;
+# re-check any time with `w-vendor-shim verify --online` (or by hand: download
+# rpm_url, compare rpm_sha256, `bsdtar -xf` it, compare SHA256SUMS).
+nvr: shim-{ver}-{rel}
+koji_build: https://koji.fedoraproject.org/koji/search?type=build&match=exact&terms=shim-{ver}-{rel}
+rpm_url: {url}
+rpm_sha256: {hashlib.sha256(rpm.read_bytes()).hexdigest()}
+rpm_signature: {verdict}
+rpm_keys: {FEDORA_KEYS}
+shimx64_signers: {"; ".join(new_iss)}
+shimx64_anchors: {", ".join(FILES["shimx64.efi"])}
+mmx64_anchors: {", ".join(FILES["mmx64.efi"])}
+sbat: {sbat.replace(chr(10), " | ")}
+""")
+        pb = VENDOR / "PKGBUILD"
+        text = pb.read_text()
+        old_ver = re.search(r"^pkgver=(\S+)", text, re.MULTILINE).group(1)
+        new_ver = f"{ver}+fedora+{rel}"
+        text = re.sub(r"^pkgver=.*$", f"pkgver={new_ver}", text, flags=re.MULTILINE)
+        if old_ver != new_ver:
+            text = re.sub(r"^pkgrel=.*$", "pkgrel=1", text, flags=re.MULTILINE)
+        rest = [
+            f"'{s}'" for s in pkgbuild_sums()[len(FILES) :]
+        ]  # COPYRIGHT keeps its sum
+        text = re.sub(
+            r"sha256sums=\([^)]*\)",
+            "sha256sums=("
+            + "\n            ".join([f"'{h[f]}'" for f in FILES] + rest)
+            + ")",
+            text,
+        )
+        pb.write_text(text)
+    print(
+        f"vendored shim-{ver}-{rel} into {VENDOR.relative_to(REPO)} — now run check.sh and the "
+        "Secure Boot e2e (scripts/test.sh --secureboot) before committing"
+    )
+    return cmd_verify(False)
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if argv[0] == "verify" and len(argv) <= 2 and argv[1:] in ([], ["--online"]):
+        return cmd_verify(argv[1:] == ["--online"])
+    if argv[0] == "fetch" and len(argv) == 2:
+        return cmd_fetch(argv[1])
+    die("usage: w-vendor-shim verify [--online] | fetch <version>-<release>")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

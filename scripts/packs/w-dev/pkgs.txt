@@ -31,6 +31,12 @@ python-markdown-it-py   # suite `docs` — w-docs-site renders the docs tree int
                         # Present on a stock W only as python-rich's transitive
                         # dependency — declared by name so it cannot vanish
                         # with a change in someone else's dep tree.
+python-pefile           # suite `unit` (vendor-shim.bats) — w-vendor-shim reads the
+                        # vendored shim's Authenticode signatures through it.
+
+# ── Vendored shim (devtools w-vendor-shim fetch) ──────────────────────────────
+rpm-tools               # rpmkeys: Fedora's GPG signature on the shim RPM is checked
+                        # before a single byte of it is vendored.
 
 # ── Release tooling ───────────────────────────────────────────────────────────
 github-cli          # `gh` — scripts/publish.sh uses it in 17 places (release

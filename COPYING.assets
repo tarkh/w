@@ -31,6 +31,21 @@ is permitted. The MIT terms continue to govern this file on its own.
 - **License:** GPL-3.0-or-later
 - **Note:** byte-identical to upstream. Part of the archiso profile W builds on.
 
+### `packages/vendor/shim-signed/`
+
+- **What:** `shimx64.efi` (shim, signed by Microsoft UEFI CA 2011 **and** 2023) and
+  `mmx64.efi` (MokManager, signed by the Fedora Secure Boot CA) — the first stage
+  of W's Secure Boot on factory keys. Packaged as `shim-signed` by the PKGBUILD there.
+- **Upstream:** Fedora's `shim-x64` RPM (<https://koji.fedoraproject.org>); exact
+  build, RPM URL and checksum in `PROVENANCE`. Source: <https://github.com/rhboot/shim>.
+- **License:** BSD-2-Clause (`COPYRIGHT`, from the upstream `16.1` tag) —
+  GPL-3.0-compatible.
+- **Note:** byte-identical to Fedora's signed release; a signed binary cannot be
+  rebuilt, only redistributed. Anyone can re-prove it: `w-vendor-shim verify
+  --online` (devtools) re-downloads the RPM and checks every Authenticode signature
+  against the pinned public certificates in `anchors/` (Microsoft's and Fedora's,
+  redistributed as published).
+
 ---
 
 ## Derived artwork

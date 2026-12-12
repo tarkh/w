@@ -19,6 +19,12 @@ grub_set_kv() {
 
 mod_grub() {
   local mnt="${MNT:-}"
+  # Live, never on the Limine path: a w-sync-routed `--grub` would otherwise reinstall
+  # GRUB to the ESP of an encrypted machine (mirror of the guard in mod_limine).
+  if [[ -z "$mnt" && -f "${W_LIMINE_DEFAULT:-/etc/default/limine}" ]]; then
+    ui_info "Limine system (/etc/default/limine) — skipping the GRUB module."
+    return 0
+  fi
   local grub_default="${mnt}/etc/default/grub"
   local theme_dest="${mnt}/boot/grub/themes/w"
   local theme_path="/boot/grub/themes/w/theme.txt"

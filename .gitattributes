@@ -1,0 +1,3 @@
+# Signed EFI binaries are byte-exact by contract (packages/vendor/shim-signed:
+# any changed byte voids the Microsoft/Fedora signature) — no EOL or text handling.
+*.efi binary

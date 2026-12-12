@@ -510,16 +510,6 @@ apply_plymouth() {
     sed -i 's/\bkms\b/kms plymouth/' /etc/mkinitcpio.conf
   fi
 
-  info "Configuring GRUB..."
-  if ! grep -q '\bsplash\b' /etc/default/grub; then
-    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 splash"/' \
-      /etc/default/grub
-  fi
-  if ! grep -q '\bquiet\b' /etc/default/grub; then
-    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 quiet"/' \
-      /etc/default/grub
-  fi
-
   info "Deploying plymouth-quit seamless transition override..."
   mkdir -p /etc/systemd/system/plymouth-quit.service.d
   cp "$SRC/rootfs/etc/systemd/system/plymouth-quit.service.d/override.conf" \
@@ -544,6 +534,23 @@ apply_plymouth() {
   plymouth-set-default-theme w
   w-mkinitcpio
 
+  plymouth_grub
+}
+
+# `quiet splash` on GRUB's cmdline + grub.cfg. Not on the Limine path (marker
+# /etc/default/limine, seam W_LIMINE_DEFAULT — the guard of mod_grub): there the
+# cmdline is mod_limine's, and GRUB (installed by base.txt) never boots.
+plymouth_grub() {
+  if [[ -f "${W_LIMINE_DEFAULT:-/etc/default/limine}" ]]; then
+    info "Limine system — leaving GRUB alone."
+    return 0
+  fi
+  local f="${W_GRUB_DEFAULT:-/etc/default/grub}" w
+  info "Configuring GRUB..."
+  for w in splash quiet; do
+    grep -q "\b$w\b" "$f" \
+      || sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"\(.*\)\"/GRUB_CMDLINE_LINUX_DEFAULT=\"\1 $w\"/" "$f"
+  done
   info "Regenerating GRUB config..."
   grub-mkconfig -o /boot/grub/grub.cfg
 }

@@ -115,9 +115,11 @@ command -v openssl   &>/dev/null || die "openssl not found — pacman -S --neede
 #     Cost: the two `!strip` binaries add ~60-120 MB to the ISO.
 #
 #   shim-signed   (encrypted/Limine path only)
-#     Fedora's Microsoft-signed shim, repackaged — no compile, it only unpacks an
-#     RPM. Prebuilt so Secure Boot on the firmware's factory keys (w-secureboot,
-#     w-secureboot-stage) needs no AUR round-trip on the target. ~2 MB.
+#     Fedora's Microsoft-signed shim — not from the AUR: W vendors the signed
+#     binaries in packages/vendor/shim-signed (provenance and proof there), and
+#     w_aur_build packages that directory offline. Prebuilt so Secure Boot on the
+#     firmware's factory keys (w-secureboot, w-secureboot-stage) needs nothing on
+#     the target. ~2 MB.
 PREBUILD_AUR_PKGS=(yay limine-mkinitcpio-hook limine-snapper-sync shim-signed)
 
 rm -rf "$W_REPO_SRC"

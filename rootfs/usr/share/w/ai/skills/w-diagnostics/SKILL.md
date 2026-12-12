@@ -7,7 +7,7 @@ description: >-
   won't start, or when a theme applied only partially.
 sources:
   - path: .claude/library/dev-workflow.md
-    sha256: 8f24215af0cf216b589977c09cbfe06336f297f1f4641427b1d74a7560de4afb
+    sha256: 6b3c866a9aa6e501604cf4d2cf97eaf876020386c3416bea4493633e03d3e760
   - path: .claude/library/w-logs.md
     sha256: 3926baf2793541840068b18a5eac8720448aab05772cfa358876d66e9b7a52b7
   - path: .claude/library/snapshots.md

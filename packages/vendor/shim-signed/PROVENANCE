@@ -1,0 +1,13 @@
+# Fedora's Microsoft-signed shim, vendored verbatim. Written by w-vendor-shim fetch;
+# re-check any time with `w-vendor-shim verify --online` (or by hand: download
+# rpm_url, compare rpm_sha256, `bsdtar -xf` it, compare SHA256SUMS).
+nvr: shim-16.1-7
+koji_build: https://koji.fedoraproject.org/koji/search?type=build&match=exact&terms=shim-16.1-7
+rpm_url: https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/data/signed/6d9f90a6/x86_64/shim-x64-16.1-7.x86_64.rpm
+rpm_sha256: 4badee0c00c4c41a53f41c8a2dd566dca815ca051f1d2fba92490d0a0194f5c3
+rpm_signature: Header OpenPGP V4 RSA/SHA256 signature, key fingerprint: 36f612dcf27f7d1a48a835e4dbfcf71c6d9f90a6: OK
+rpm_keys: https://fedoraproject.org/fedora.gpg
+shimx64_signers: CN=Microsoft Corporation UEFI CA 2011,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US; CN=Microsoft UEFI CA 2023,O=Microsoft Corporation,C=US
+shimx64_anchors: ms-uefi-ca-2011.pem, ms-uefi-ca-2023.pem
+mmx64_anchors: fedora-secureboot-ca-2020.pem
+sbat: sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md | shim,4,UEFI shim,shim,1,https://github.com/rhboot/shim | shim.rh,3,The Fedora Project,shim,16.1,https://src.fedoraproject.org/rpms/shim-unsigned-x64 | shim.redhat,3,The Fedora Project,shim,16.1,https://src.fedoraproject.org/rpms/shim-unsigned-x64 | shim.fedora,3,The Fedora Project,shim,16.1-1,https://src.fedoraproject.org/rpms/shim-unsigned-x64

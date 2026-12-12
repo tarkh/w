@@ -63,6 +63,10 @@
 #                      real grub-mkconfig_lib it sources. Only an OPTIONAL
 #                      dependency of archiso, so neither image carried it: both
 #                      grub cases SKIP and --strict turns the unit suite red.
+#   python-pefile      vendor-shim.bats proves the vendored Fedora shim is the
+#                      signed original (Authenticode checked by w-vendor-shim) and
+#                      that tampered copies are refused. The canary gets it from
+#                      the ISO build's own list; the cached image needs it here.
 #
 # NOT here: archiso and base-devel. Those are the ISO BUILD, not the checks, and
 # they stay in ci/iso-build-entrypoint.sh where the build lives.
@@ -94,3 +98,4 @@ quickshell
 python-markdown-it-py
 python-mcp
 grub
+python-pefile

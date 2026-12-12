@@ -90,7 +90,22 @@ jobs:
         run: bash ci/iso-build-container.sh
 
       # Before publishing: an image that could not be attested is not uploaded.
+      # One retry, a minute later: Sigstore's transparency log answers a 500 now
+      # and then, and an action step cannot be retried in place — without this,
+      # one hiccup there throws away half an hour of a finished build.
       - name: Attest the image's provenance
+        id: attest
+        continue-on-error: true
+        uses: actions/attest@v4
+        with:
+          subject-path: archiso/out/*.iso
+
+      - name: Wait before retrying the attestation
+        if: steps.attest.outcome == 'failure'
+        run: sleep 60
+
+      - name: Attest the image's provenance (retry)
+        if: steps.attest.outcome == 'failure'
         uses: actions/attest@v4
         with:
           subject-path: archiso/out/*.iso

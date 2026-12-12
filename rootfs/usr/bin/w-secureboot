@@ -10,7 +10,7 @@
 #          Needs the firmware in Setup Mode. Changing the firmware keys changes PCR7 of
 #          every OS on the machine, so a BitLocker Windows next to W asks for its
 #          recovery key once.
-#   shim — the firmware keeps its factory keys; Microsoft-signed shim (Fedora's, AUR
+#   shim — the firmware keeps its factory keys; Microsoft-signed shim (Fedora's, W-vendored
 #          shim-signed) boots Limine, and sbctl's db cert goes into shim's MokList
 #          (enrolled by the user in MokManager — physical presence). The firmware's
 #          PCR7 for Windows does not change. Needs "Microsoft 3rd-party UEFI CA" in db.
