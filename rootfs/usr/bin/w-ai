@@ -813,8 +813,9 @@ ai_ready() {
   local host="$1" auth="${2:-live}" bin provider native
   known_host "$host" || { echo "bad-host"; return 1; }
 
-  # ~/.local/bin is on PATH session-wide (see /etc/xdg/uwsm/env-hyprland), so a
-  # per-user host binary resolves the same from a terminal and from Quickshell.
+  # ~/.local/bin is on PATH for every login (/etc/profile.d/w-local-bin.sh, plus
+  # env-hyprland in the session), so a per-user host binary resolves the same
+  # from a terminal, an SSH login and Quickshell.
   bin="$(host_field "$host" BIN)"
   if [[ -n "$bin" ]] && ! command -v "$bin" >/dev/null 2>&1; then
     echo "no-host-bin"; return 1

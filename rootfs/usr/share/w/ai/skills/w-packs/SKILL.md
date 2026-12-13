@@ -7,7 +7,7 @@ description: >-
   already-installed bundle is covered by that bundle's own skill (skills/<bundle>).
 sources:
   - path: .claude/library/packs.md
-    sha256: 6f81eda1657c3edb13c34a80ca6fa02c5bc89606f990720f86a7317e9fdc7a44
+    sha256: fbe0a16fe90e626452bc41d0b960f193afa82f270caa516d68a689c21c6d2c4e
 tools:
   - w_pack_list
   - w_pack_status

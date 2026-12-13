@@ -11,7 +11,7 @@ sources:
   - path: .claude/library/package-python.md
     sha256: 0dfe554db6f96ca5b1d267e67c877b14cb3cfdc86988a265d234a378d2c8d790
   - path: .claude/library/home-hygiene.md
-    sha256: 8f17f221b9f753afb7beb324707fbea8f81f27b5fcb25d30a94c9ad172836908
+    sha256: b42a99cd209753abd4a1e8d6e2a3c96e345a20da585c1002157fc50a1f968009
 tools:
   - w_pacman_install
   - w_pacman_remove
@@ -85,6 +85,8 @@ parts out of `@home` snapshots. Two pieces, both W-managed (don't edit them):
 - `/etc/profile.d/w-<tool>.sh` — login-shell env; reaches TTY/SSH shells and the
   graphical session alike. Takes effect at the next login. A personal override goes
   in the user's own shell profile — W's file keeps a value that is already set.
+  `w-local-bin.sh` puts `~/.local/bin` (uv tools, AI host CLIs, `go install`) on
+  PATH this way. A non-login `ssh host <command>` reads none of these files.
 - `/usr/share/w/defaults/home-subvols` — the list of home paths carved as nested
   btrfs subvolumes (i.e. excluded from `@home` snapshots) for every account by
   `apply.sh --homesubvol`. Only ever created while the path is absent — an existing

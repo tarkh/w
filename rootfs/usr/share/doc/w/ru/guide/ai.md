@@ -6,7 +6,7 @@ order: 9
 summary: Открытие ассистента, профили под разные задачи, хосты и провайдеры, где хранятся ключи API, сколько он может делать сам, и опциональный продвинутый стек.
 sources:
   - path: .claude/library/w-ai.md
-    sha256: baef962c84506c147b607eb1b4670ece3b3326ac7d5cecc7ca33ecdfd1e639f4
+    sha256: 4da0a88a4af98ca938314958c9c70d1d892a26594152f3af4ccd5f5b719a9fc4
   - path: .claude/library/ai-integration.md
     sha256: d5e2664c74d2b979039f2f2cea12ff09d7fdbbe06f227477edc6f9fc80a1a086
   - path: .claude/library/pack-comfyui.md

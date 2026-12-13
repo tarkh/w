@@ -6,7 +6,7 @@ order: 10
 summary: What a pack is, the bundles W offers, installing one for the machine and setting it up for your account, and how to undo it.
 sources:
   - path: .claude/library/packs.md
-    sha256: 6f81eda1657c3edb13c34a80ca6fa02c5bc89606f990720f86a7317e9fdc7a44
+    sha256: fbe0a16fe90e626452bc41d0b960f193afa82f270caa516d68a689c21c6d2c4e
 ---
 
 W installs in two layers. The **base** is everything a working desktop needs and

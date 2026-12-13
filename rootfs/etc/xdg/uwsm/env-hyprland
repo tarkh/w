@@ -44,10 +44,11 @@ export GDK_WAYLAND_DISABLE=ext_background_effect_manager_v1
 [ -r /etc/w/gpu-env.sh ] && . /etc/w/gpu-env.sh
 
 # User-scope CLI tools installed via `uv tool install` (e.g. the ai-extra pack's
-# ddgs/trafilatura) land in ~/.local/bin, which is not on PATH by default — add it
-# once, session-wide, so every consumer (goose→w-mcp, terminal) picks them up
-# without each one needing its own fix. Guarded against double-prepending on
-# re-source (e.g. a nested shell inheriting an already-patched PATH).
+# ddgs/trafilatura) land in ~/.local/bin, which is not on PATH by default. The
+# primary source is /etc/profile.d/w-local-bin.sh (TTY/SSH and, via greetd's login
+# shell, this session too); this copy is the session's fallback so every consumer
+# (goose→w-mcp, terminal) is covered even without it. Guarded against
+# double-prepending, so the pair is idempotent.
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) export PATH="$HOME/.local/bin:$PATH" ;;

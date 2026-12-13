@@ -8,6 +8,17 @@ missing or empty section fails the release.
 Written for the people running W, not for the people writing it: say what changed
 for them and what they have to do about it, not which files moved.
 
+## v0.27.3
+
+- **Your own command-line tools now work in SSH and console logins too.** Programs
+  installed per user into `~/.local/bin` — the AI assistant's Claude Code, Codex and
+  OpenCode, tools added with `uv tool install`, `go install` binaries — were only on
+  the command search path in the desktop session. Over SSH or on a text console
+  they were not found, so `w-ai` reported itself as not configured even though it
+  worked on the desktop. Every login now finds them; the desktop session's
+  environment is unchanged. Takes effect at your next login. A one-off command
+  sent as `ssh host <command>` still does not see them — open an SSH shell instead.
+
 ## v0.27.2
 
 - **The Secure Boot shim now ships with W.** On a machine that boots with Secure Boot

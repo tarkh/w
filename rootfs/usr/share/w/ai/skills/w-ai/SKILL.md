@@ -9,7 +9,7 @@ description: >-
   configure yourself" requests.
 sources:
   - path: .claude/library/w-ai.md
-    sha256: baef962c84506c147b607eb1b4670ece3b3326ac7d5cecc7ca33ecdfd1e639f4
+    sha256: 4da0a88a4af98ca938314958c9c70d1d892a26594152f3af4ccd5f5b719a9fc4
 ---
 
 # W AI (configuring the assistant)
@@ -58,7 +58,10 @@ a fleet machine, by `/etc/w/policy.d/ai.conf` — a site policy that pins a key 
   reason word: `no-host-bin` (the host's CLI isn't installed), `not-logged-in` (it is
   installed but signed out), `no-provider`, `no-key`, `no-model`, `bad-host`. This is
   the first thing to run for "the assistant won't start" / "Ask W shows a warning
-  instead of opening" reports — the word says exactly which fix applies.
+  instead of opening" reports — the word says exactly which fix applies. Per-user
+  hosts live in `~/.local/bin`, which every login shell (desktop, TTY, SSH) has on
+  PATH; a non-login `ssh host w-ai …` (command, no shell) does not, and reports
+  `no-host-bin` — open an interactive SSH shell instead.
 
 ## Hosts — the runtimes the assistant can run on
 
