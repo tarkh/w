@@ -8,6 +8,35 @@ missing or empty section fails the release.
 Written for the people running W, not for the people writing it: say what changed
 for them and what they have to do about it, not which files moved.
 
+## v0.27.4
+
+- **ComfyUI and InvokeAI no longer break each other's model downloads.** Once you
+  had logged in to Hugging Face in InvokeAI, its token sat in the shared model store
+  readable only by InvokeAI, and every ComfyUI download through Hugging Face —
+  public models included — failed with `PermissionError: …/hf/token`. Each engine
+  now keeps its own Hugging Face login in its own directory, while downloaded files
+  stay shared. Your existing InvokeAI login is moved there by the update and keeps
+  working; for gated models in ComfyUI, log in there separately.
+- **The shared model store stays writable for everyone in it, including folders
+  created later.** Folders that custom nodes, the engines or you created in the
+  store were writable only by whoever created them: you could not add a file to a
+  node's model folder, and the engine could not add to yours. New files and folders
+  in the store are now group-writable whoever creates them, and the update fixes
+  the existing ones. A file you *move* into the store with `mv` keeps its old
+  permissions — `sudo w-pack refresh comfyui` lines it up. Ollama's models stay
+  private to Ollama, as before.
+- **ComfyUI's saved-workflows folder is open to you.** `data/user/default/workflows`
+  under the ComfyUI directory now accepts workflows dropped in from the file
+  manager, like `input/` and `output/`.
+
+  If ComfyUI or InvokeAI is running while you update, restart it afterwards:
+  `sudo systemctl restart comfyui` / `sudo systemctl restart invokeai`.
+- **Bitwarden: the permission behind biometric unlock now ships with the pack.**
+  The Bitwarden app used to install it itself through a root password prompt,
+  leaving a file no package owned — one that could later stop a system update with
+  "exists in filesystem". The pack now provides it, and the update removes the old
+  copy when it is identical. Biometric unlock works as before.
+
 ## v0.27.3
 
 - **Your own command-line tools now work in SSH and console logins too.** Programs

@@ -21,6 +21,18 @@
 # install/remove, so it is live without a re-login.
 /usr/share/w/hypr/rules.d/bitwarden.lua	managed
 
+# polkit action for biometric unlock (com.bitwarden.Bitwarden.unlock). Neither the
+# Arch package nor upstream's deb/rpm/tar ships it (only the snap does). Without
+# it the app's own setup asks for root to run `bash -c "echo … > … && chcon …"`
+# — `chcon` is absent on Arch, the app swallows the failure, and an unowned file
+# is left at the canonical path. W owns it under its OWN name instead: polkit
+# keys actions by id, not file name, so this registers the action without ever
+# claiming a path a future `bitwarden` package could ship (pacman would then stop
+# the whole -Syu on "exists in filesystem"). Byte-identical to upstream
+# apps/desktop/resources/com.bitwarden.desktop.policy @ desktop-v2026.11.0.
+# setup.sh retires the unowned file the app wrote on earlier installs.
+/usr/share/polkit-1/actions/w-bitwarden.policy	managed
+
 # NOT listed, deliberately: ~/.config/w/ssh.conf (the agent selection) is a wconf
 # user-layer file owned by the keyring module's manifest — one path, one owner.
 # The app's own state (~/.config/Bitwarden) is the vault client's, never W's.

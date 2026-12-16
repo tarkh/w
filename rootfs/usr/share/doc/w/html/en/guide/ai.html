@@ -131,11 +131,18 @@ clone, nothing to install by hand. It only works while ComfyUI answers on
 anything, which is its own safety rule rather than W's.</li>
 <li><strong>Shared model store:</strong> models are downloaded into
 <code>/var/lib/w/ai-models</code>, a snapshot-excluded store shared by the whole machine;
-every account set up for the pack writes there. Ollama from the <em>ai-extra</em>
-pack keeps its models there too, in <code>ollama/</code>.</li>
+every account set up for the pack writes there — including the folders that
+nodes and the other engine create on their own, and back. A file you <em>move</em> in
+with <code>mv</code> keeps its old permissions; <code>sudo w-pack refresh comfyui</code> lines it up.
+Ollama from the <em>ai-extra</em> pack keeps its models there too, in <code>ollama/</code>,
+which stays private to Ollama.</li>
+<li><strong>Hugging Face login is per engine:</strong> each engine keeps its own token under its
+own directory, while the downloaded files are shared. Log in once in each
+engine that needs gated models; public models download without any login.</li>
 <li><strong>Where your results land:</strong> <code>/var/lib/w/comfyui/data/output</code> (under the engine
 directory, wherever it was installed). You can open that folder in the file
-manager, collect renders and drop source images into <code>input/</code> next to it —
+manager, collect renders and drop source images into <code>input/</code> next to it, and
+put saved workflows into <code>data/user/default/workflows</code> —
 access comes with the <code>w-ai</code> group the bundle adds you to, which takes effect
 at your next login.</li>
 <li><strong>Updating:</strong> a system update leaves the engine alone; <code>w-pack outdated</code> shows
@@ -164,6 +171,8 @@ InvokeAI cannot use are skipped quietly.</li>
 file only from there; a shared-store model is just hidden until next start.</li>
 <li><strong>Where your results land:</strong> <code>/var/lib/w/invokeai/data/outputs</code>, reachable
 from the file manager with the same <code>w-ai</code> group (next login).</li>
+<li><strong>Hugging Face login</strong> made in InvokeAI stays with InvokeAI (see ComfyUI above);
+downloaded files go to the shared cache.</li>
 <li><strong>Tuning</strong> (memory limits, attention, precision) lives in
 <code>/var/lib/w/invokeai/data/invokeai.yaml</code>; the example file next to it lists
 every setting.</li>

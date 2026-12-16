@@ -35,6 +35,11 @@ Group=comfyui
 WorkingDirectory=/var/lib/w/comfyui/app
 Environment=HOME=/var/lib/w/comfyui
 Environment=HF_HOME=/var/lib/w/ai-models/hf
+# The HF login stays with this account: huggingface_hub forces 0600 on the token
+# (0700 on its folder), so a token in the shared HF_HOME breaks every other
+# reader — even anonymous downloads. Store files are group w-ai writable (UMask).
+Environment=HF_TOKEN_PATH=/var/lib/w/comfyui/.cache/huggingface/token
+UMask=0002
 ExecStart=/var/lib/w/comfyui/app/.venv/bin/python /var/lib/w/comfyui/app/main.py --base-directory /var/lib/w/comfyui/data --models-directory /var/lib/w/ai-models --listen 127.0.0.1 --port 8188 --enable-manager
 Restart=on-failure
 RestartSec=5

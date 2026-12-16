@@ -29,6 +29,9 @@ vendor-neutral (see the `w-security` skill and `w-ssh`).
    with the graphical session.
 5. Shipped a Hyprland window rule (`/usr/share/w/hypr/rules.d/bitwarden.lua`):
    the window floats, centred, dialog-sized — it never joins the tiling layout.
+6. Shipped the polkit action biometric unlock needs
+   (`/usr/share/polkit-1/actions/w-bitwarden.policy`) — the Arch package does
+   not carry it.
 
 Steps the user must take inside the app (encrypted vault state, not settable from
 outside): log in, turn on **Unlock with system authentication**, turn on **Enable
@@ -49,9 +52,13 @@ knowing:
   mode** — glyph, no input. After pam_fprintd gives up it converts in place into
   the ordinary password card. That is the "finger failed a few times → asks for
   the Linux password" behaviour, and it is W's card doing it, not Bitwarden's.
-- No polkit setup step is needed. The Arch package ships the action file, so the
-  app's own `needsSetup()` is false. Do **not** run its auto-setup: it chains a
-  `chcon` and would fail on a distro without SELinux.
+- The action file is the bundle's (`w-bitwarden.policy`), so the app sees the
+  action registered and never runs its own setup. If that file is missing, the
+  app's setup asks for root to run `bash -c "echo … > …com.bitwarden.Bitwarden.policy
+  && chown … && chcon …"`: the file lands, `chcon` (absent on Arch) fails, the
+  app ignores the failure and unlock works — but the file is owned by no package.
+  Fix with `w-pack refresh bitwarden` (restores W's file, retires the stray one),
+  not by approving that prompt.
 - The unlock key itself is stored via libsecret in the **login keyring**
   (gnome-keyring). W unlocks that with the login password at greetd, and W's
   greeter has no fingerprint step, so the keyring is always open by the time the

@@ -37,6 +37,11 @@ Group=invokeai
 WorkingDirectory=/var/lib/w/invokeai/data
 Environment=HOME=/var/lib/w/invokeai
 Environment=HF_HOME=/var/lib/w/ai-models/hf
+# The HF login stays with this account: huggingface_hub forces 0600 on the token
+# (0700 on its folder), so a token in the shared HF_HOME breaks every other
+# reader — even anonymous downloads. Store files are group w-ai writable (UMask).
+Environment=HF_TOKEN_PATH=/var/lib/w/invokeai/.cache/huggingface/token
+UMask=0002
 Environment=INVOKEAI_ROOT=/var/lib/w/invokeai/data
 Environment=INVOKEAI_HOST=127.0.0.1
 Environment=INVOKEAI_PORT=9090

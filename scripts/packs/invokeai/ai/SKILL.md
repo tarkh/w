@@ -31,7 +31,16 @@ InvokeAI as a system service. Advanced, opt-in — never offered in the TUI inst
   applies at the next login.
 - **Runtime drop-in** `/etc/systemd/system/invokeai.service.d/10-w.conf`, rendered
   by setup from w-conf on every install/refresh: `INVOKEAI_HOST/PORT`,
-  `INVOKEAI_MODELS_DIR`, `INVOKEAI_ROOT`, `HF_HOME=$DIR/hf`, ExecStart, paths.
+  `INVOKEAI_MODELS_DIR`, `INVOKEAI_ROOT`, `HF_HOME=$DIR/hf`, `HF_TOKEN_PATH`,
+  `UMask=0002`, ExecStart, paths.
+- **HF login is per engine, the HF cache is shared.** The token InvokeAI saves on
+  HF login lives in `$ROOT/.cache/huggingface/token` (private), not in the shared
+  `$DIR/hf`: huggingface_hub forces `0600` on it, so a shared token broke every
+  other engine's downloads, public ones included. A login made before this rule is
+  moved there by `sudo w-pack refresh invokeai`. Everything InvokeAI writes into
+  the store (`$DIR/invokeai/`, the HF cache) stays group `w-ai` writable — the
+  store's default ACL and every refresh keep the shared contract (comfyui skill,
+  "Shared model store").
 - **GPU build** chosen once, when the venv is built, from `invokeai.GPU` (`auto`):
   NVIDIA → `--torch-backend=cu128`, AMD → `rocm7.2`, discrete Intel Arc/Battlemage
   → `xpu`, anything else → `cpu` (works, slow). Check what landed:

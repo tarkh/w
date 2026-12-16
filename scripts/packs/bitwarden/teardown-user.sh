@@ -4,8 +4,8 @@
 # `w-pack unsetup bitwarden` (rootless, for whoever asks), with:
 #   BUNDLE_NAME  BUNDLE_DIR  PACK_USER  PACK_HOME  PACK_AS_ROOT (1|0)  PACK_PACKAGES
 #
-# This bundle is per-account end to end, so this is the whole of its teardown —
-# there is no teardown.sh, exactly as there is no setup.sh.
+# Everything W wires into an account is undone here; the machine layer (the
+# manifest's managed files) is removed by w-pack itself.
 #
 # The SSH agent is the important half. setup-user.sh handed SSH over to Bitwarden's
 # agent, which masked gcr-ssh-agent.socket for this account and re-pointed W's

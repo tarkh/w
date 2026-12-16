@@ -26,13 +26,16 @@ running system only. Curated into `/usr/share/w/ai/skills/comfyui/` when install
   `input`, `output`, `user`, `workflow_templates`) are seeded by setup because the
   engine's prestartup scan `listdir`s `custom_nodes/` and dies if it is absent. The
   runtime override lives in `/etc/systemd/system/comfyui.service.d/10-w.conf`
-  (ExecStart, `HOME=$ROOT`, `HF_HOME=$DIR/hf`, `ReadWritePaths`, `WorkingDirectory`),
+  (ExecStart, `HOME=$ROOT`, `HF_HOME=$DIR/hf`, `HF_TOKEN_PATH`, `UMask=0002`,
+  `ReadWritePaths`, `WorkingDirectory`),
   rendered by setup on every install/refresh.
 - **Generated images and video land in `$ROOT/data/output`** — the first question
   after a first render, and not guessable. That directory and `$ROOT/data/input`
   are `comfyui:w-ai 2770` (setgid), and `$ROOT` itself is `0750 comfyui:w-ai`, so
   any `w-ai` member browses the tree, collects renders and drops img2img sources
-  with a file manager. `$ROOT/data/custom_nodes`, `app/` and `.venv` are NOT
+  with a file manager. Saved workflows (`$ROOT/data/user/default/workflows`) are
+  `2770 comfyui:w-ai` too — a workflow JSON can be dropped in the same way.
+  `$ROOT/data/custom_nodes`, `app/` and `.venv` are NOT
   group-writable on purpose: the engine imports node code at startup as its own
   account. A user who cannot open `$ROOT` is simply not in `w-ai` YET in this
   session — the group applies at the next login.
@@ -59,7 +62,16 @@ running system only. Curated into `/usr/share/w/ai/skills/comfyui/` when install
   `HF_HOME=$DIR/hf`). The engine account `comfyui` and every human account that ran
   `w-pack setup comfyui` are in the `w-ai` group → the `w-ai` group is the shared
   write boundary, both directions (the store is an `ai-models` subsystem contract,
-  not a ComfyUI-private path).
+  not a ComfyUI-private path). It holds for folders created at RUN time too: every
+  store folder carries a default ACL (`ls -l` shows `+`) that overrides the
+  creator's umask, the engine runs with `UMask=0002`, and every `w-pack refresh`
+  re-aligns what drifted (group `w-ai`, dirs `g+rwxs`, files `g+rw`). One exception
+  by design: `$DIR/ollama` stays `ollama:ollama` (Ollama's private blob store).
+- **HF login is per engine, the HF cache is shared.** `HF_TOKEN_PATH` points at
+  `$ROOT/.cache/huggingface/token` (private, `0700`), never at `$DIR/hf/token`:
+  huggingface_hub forces `0600` on the token at every login, so a token in the
+  shared cache made every OTHER account fail — even anonymous downloads of public
+  models (`PermissionError: …/hf/token`). Log in to HF in each engine separately.
 - **Launcher entry** "ComfyUI" in the app menu (`w-comfyui-open`): starts the
   service through W's polkit, waits for the port, opens the browser. The service is
   intentionally NOT enabled at boot — the launcher and `systemctl start` are
@@ -79,12 +91,22 @@ running system only. Curated into `/usr/share/w/ai/skills/comfyui/` when install
   the paths are relative to the store (ComfyUI's `--models-directory`), so
   `--relative-path loras`, `vae`, `clip`, etc. If the user knows a direct
   `wget`/HF URL, dropping the file into `/var/lib/w/ai-models/<class>/` works just
-  as well (setgid keeps it group-writable for every `w-ai` member).
+  as well (the default ACL keeps it group-writable for every `w-ai` member). A
+  file MOVED in with `mv` keeps its old modes — `sudo w-pack refresh comfyui`
+  re-aligns it.
 - Install a custom node: **from the web interface**, through the Manager button —
   not by cloning into `custom_nodes`, which stopped installing the manager itself
   in v4 and is not how node packs are meant to arrive either. Check the manager is
   live: `curl -s http://127.0.0.1:8188/api/v2/manager/version` (the routes are
   under `v2`; a bare `/api/manager/...` 404s even on a healthy engine).
+  From a CLI, when the web interface is not an option (a node outside the
+  Manager's registry), everything runs as the service account, never as root:
+  `sudo runuser -u comfyui -- env HOME=$ROOT git clone <url> $ROOT/data/custom_nodes/<node>`,
+  then preview what the requirements would move —
+  `sudo runuser -u comfyui -- env HOME=$ROOT uv pip install --dry-run --python $ROOT/app/.venv/bin/python -r $ROOT/data/custom_nodes/<node>/requirements.txt`
+  — and stop if torch, torchvision, transformers or numpy would change; otherwise
+  the same command without `--dry-run`, then `sudo systemctl restart comfyui`
+  only once `curl -s http://127.0.0.1:8188/queue` shows an empty queue.
 - Free VRAM without stopping the service: `curl -X POST
   http://127.0.0.1:8188/free` (unloads models; the service keeps running).
 - Find the store / per-user access:
@@ -96,6 +118,16 @@ running system only. Curated into `/usr/share/w/ai/skills/comfyui/` when install
   then be started again — refresh never auto-starts it).
 
 ## Gotchas
+
+- **Node weights live outside the class folders.** Many custom nodes download into
+  `$DIR/<NodeName>/` (`SEEDVR2/`, `Qwen3-ASR/`, …) via `folder_paths.models_dir`,
+  usually through huggingface_hub. These are still store files under the same
+  group contract; InvokeAI's store sync ignores them (class folders only). A node
+  failing with `PermissionError` on `…/hf/token` means a stale shared token —
+  `sudo w-pack refresh comfyui` (moves the owner's token out) fixes it.
+- **Using the store's HF cache from your own shell:** with `HF_HOME=$DIR/hf` set,
+  also set `HF_TOKEN_PATH=~/.cache/huggingface/token` — otherwise `hf auth login`
+  writes your token into the shared cache.
 
 - **Refresh is not reinstall:** `w-pack refresh comfyui` re-renders the drop-in and
   relock paths; it skips `comfy install` once `$ROOT/app/.venv` exists. It DOES

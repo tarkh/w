@@ -156,19 +156,26 @@ mkdir -p /var/lib/w 2>/dev/null || true
 ensure_subvol 'engine tree' comfyui w-ai 750 "$ROOT"
 ensure_subvol 'model store' root w-ai 2775 "$DIR"
 
-# ── 4. Canonical model layout + HF cache (shared, machine-wide store) ─────────
+# ── 4. Canonical model layout + the store contract (shared, machine-wide) ─────
 # ComfyUI resolves folder_paths against the store — a ComfyUI-Manager style
 # directory *inside* the engine tree would silently diverge from what every other
-# consumer (ai-models split, user's `w-ai` group) reads. Ownership root:w-ai + 2775
-# (setgid): new files inherit the group, and every w-ai member can write.
-info "Laying out the shared model store under $DIR..."
-for d in checkpoints diffusion_models loras vae clip clip_vision text_encoders \
-         controlnet embeddings upscale_models unet style_models video_models inpaint; do
-  install -d -o root -g w-ai -m 2775 "$DIR/$d" 2>/dev/null || {
-    install -d "$DIR/$d" 2>/dev/null || warn "could not create $DIR/$d"
-  }
-done
-install -d -o root -g w-ai -m 2775 "$DIR/hf" 2>/dev/null || install -d "$DIR/hf"
+# consumer (ai-models split, user's `w-ai` group) reads. The contract — group
+# w-ai writes both ways, also into folders created at run time by nodes, people
+# and the other engine — lives in one place for every pack (w-ai-models-lib.sh):
+# layout, repair of what drifted, the default ACL, and the HF token kept per
+# service (HF_TOKEN_PATH below) instead of in the shared HF_HOME.
+HF_TOKEN_DIR="$ROOT/.cache/huggingface"
+if [[ -r /usr/lib/w/w-ai-models-lib.sh ]]; then
+  # shellcheck source=/dev/null
+  source /usr/lib/w/w-ai-models-lib.sh
+  info "Laying out the shared model store under $DIR..."
+  w_aim_layout "$DIR"
+  w_aim_repair "$DIR"
+  [[ -d "$ROOT/.cache" ]] || install -d -o comfyui -g comfyui -m 0755 "$ROOT/.cache"
+  w_aim_token_home "$DIR" comfyui "$HF_TOKEN_DIR"
+else
+  warn "w-ai-models-lib.sh missing — the shared store contract is not enforced (update W, then w-pack refresh comfyui)."
+fi
 
 # ── 5. comfy-cli toolchain into the service account's scope ───────────────────
 # The engine's on-disk state (app + venv + per-user config) belongs to comfyui,
@@ -288,6 +295,17 @@ for d in input output; do
   chown comfyui:w-ai "$ROOT/data/$d" 2>/dev/null && chmod 2770 "$ROOT/data/$d" 2>/dev/null \
     || warn "could not make $ROOT/data/$d group-writable for w-ai."
 done
+# Saved workflows are JSON the web UI loads, not code the engine imports — so
+# unlike custom_nodes they join the shared set: a w-ai member drops a workflow in
+# with the file manager. Existing ones get the group too (a handful of files).
+WF="$ROOT/data/user/default/workflows"
+run_as_comfy mkdir -p "$WF" 2>/dev/null
+if chown comfyui:w-ai "$WF" 2>/dev/null && chmod 2770 "$WF" 2>/dev/null; then
+  find "$WF" -mindepth 1 ! -type l \( ! -group w-ai -o -type f ! -perm -060 \) \
+    -exec chgrp w-ai {} + -exec chmod g+rw {} + 2>/dev/null
+else
+  warn "could not make $WF group-writable for w-ai."
+fi
 
 # ── 6d. ComfyUI-Manager: the half that installs custom nodes ─────────────────
 # Manager v4 (Dec 2025) stopped being a custom node and became a pip package that
@@ -349,6 +367,14 @@ mkdir -p "$DROPIN_DIR"
   echo "Environment="
   echo "Environment=HOME=$ROOT"
   echo "Environment=HF_HOME=$DIR/hf"
+  # The HF login is per service: huggingface_hub writes the token 0600 and its
+  # folder 0700 on every login, so a token in the shared HF_HOME is a token every
+  # OTHER account fails on — even for public models (PermissionError, no fallback).
+  echo "Environment=HF_TOKEN_PATH=$HF_TOKEN_DIR/token"
+  # Group-writable by default: the store (and input/output) is shared with w-ai.
+  # The store's default ACL already wins over umask; this covers filesystems
+  # without ACLs and the engine's own output.
+  echo "UMask=0002"
   # ExecStart needs the same empty-reset the list settings above get: a drop-in
   # ASSIGNS to the base unit's value (vendor main.py), it does not replace it —
   # two ExecStart lines on a non-oneshot service are refused by systemd. Reset

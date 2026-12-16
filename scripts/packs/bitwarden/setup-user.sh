@@ -5,8 +5,8 @@
 #
 # Everything this bundle does is per-account, because everything it touches is:
 # which SSH agent YOUR session uses, and whether the app starts with YOUR login.
-# The machine layer is just the package and the two managed files in the manifest,
-# so there is no setup.sh at all.
+# The machine layer is the package, the managed files in the manifest and
+# setup.sh's one-off cleanup of the polkit file the app used to write itself.
 #
 # Works in every context — firstboot (root, the account not logged in), a later
 # `sudo w-pack install bitwarden`, and a second account catching itself up with no
@@ -95,8 +95,8 @@ cat <<EOF
     1. Log in, then Settings → Security → "Unlock with system authentication".
        That is the biometric unlock. On W it goes through polkit, so the prompt
        is W's own auth card — fingerprint if you enrolled one (fprintd-enroll),
-       password otherwise. No extra polkit setup is needed: the Arch package
-       already ships the action file.
+       password otherwise. The polkit action ships with this bundle, so the
+       app asks for nothing else.
 
     2. Settings → "Enable SSH Agent". The socket path is pinned for you.
 

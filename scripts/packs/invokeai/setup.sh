@@ -129,12 +129,21 @@ ensure_subvol root w-ai 2775 "$DIR"
 # where InvokeAI's model manager downloads to (INVOKEAI_MODELS_DIR): its own
 # layout, invisible to ComfyUI (which reads only the class folders), and the one
 # subtree InvokeAI deletes files from when a model is removed in its interface.
-info "Laying out the shared model store under $DIR..."
-for d in checkpoints diffusion_models loras vae clip clip_vision text_encoders \
-         controlnet embeddings upscale_models unet style_models video_models inpaint \
-         hf invokeai; do
-  install -d -o root -g w-ai -m 2775 "$DIR/$d" 2>/dev/null || warn "could not create $DIR/$d"
-done
+# The contract itself (group w-ai writes both ways, repair of what drifted, the
+# default ACL, the per-service HF token) is shared with the other packs:
+# w-ai-models-lib.sh.
+HF_TOKEN_DIR="$ROOT/.cache/huggingface"
+if [[ -r /usr/lib/w/w-ai-models-lib.sh ]]; then
+  # shellcheck source=/dev/null
+  source /usr/lib/w/w-ai-models-lib.sh
+  info "Laying out the shared model store under $DIR..."
+  w_aim_layout "$DIR" invokeai
+  w_aim_repair "$DIR"
+  [[ -d "$ROOT/.cache" ]] || install -d -o invokeai -g invokeai -m 0755 "$ROOT/.cache"
+  w_aim_token_home "$DIR" invokeai "$HF_TOKEN_DIR"
+else
+  warn "w-ai-models-lib.sh missing — the shared store contract is not enforced (update W, then w-pack refresh invokeai)."
+fi
 
 # ── 5. The virtualenv (only while absent) ─────────────────────────────────────
 # Upstream's manual install, verbatim in substance: a relocatable venv on a
@@ -256,6 +265,7 @@ cat > "$DROPIN" <<EOF
 Environment=
 Environment=HOME=$ROOT
 Environment=HF_HOME=$DIR/hf
+Environment=HF_TOKEN_PATH=$HF_TOKEN_DIR/token
 Environment=INVOKEAI_ROOT=$ROOT/data
 Environment=INVOKEAI_HOST=$LISTEN
 Environment=INVOKEAI_PORT=$PORT
@@ -266,6 +276,7 @@ ExecStart=$VENV/bin/invokeai-web --root $ROOT/data
 ReadWritePaths=
 ReadWritePaths=$ROOT $DIR
 WorkingDirectory=$ROOT/data
+UMask=0002
 EOF
 systemctl daemon-reload
 if systemctl is-active --quiet invokeai.service; then
