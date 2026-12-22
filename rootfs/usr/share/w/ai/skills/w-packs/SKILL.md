@@ -7,7 +7,7 @@ description: >-
   already-installed bundle is covered by that bundle's own skill (skills/<bundle>).
 sources:
   - path: .claude/library/packs.md
-    sha256: fbe0a16fe90e626452bc41d0b960f193afa82f270caa516d68a689c21c6d2c4e
+    sha256: fe18451b02e6b2c0677a3563fb8dcadd61c123d49c09cea47ab5d2450b3562db
 tools:
   - w_pack_list
   - w_pack_status
@@ -50,6 +50,12 @@ w-pack unsetup <bundle>      # undo only MY account's layer (no sudo)
 - **`install` needs root** (it installs packages and touches system paths) and is
   **idempotent** — re-running re-applies safely. Heavy bundles (AUR builds) take a
   while. Dependencies between bundles are resolved automatically.
+- **`install` needs an up-to-date system.** New packages on an outdated system end in
+  404s or a partial upgrade, so pending repo updates are installed first, in full,
+  after one question. Without a terminal (`w_pack_install`) it **refuses** instead:
+  run `w_system_update` plan → user's go-ahead → apply, then retry the install. Never
+  work around it with `pacman -Sy`. AUR updates do not block it. If the kernel or
+  graphics driver was updated, tell the user a reboot is owed.
 - To revert a bundle's *config* to the W default **without removing it**, use
   `w-reset <bundle>` — it restores from the bundle's own staged tree, backing up
   the current copies first, and needs no root for your own home.

@@ -20,7 +20,8 @@ needs root) and a PER-USER layer (its tools and config in your home).
 
 Commands:
   list                 List available bundles and their state
-  install <bundle>     Install a bundle: machine layer, then your per-user layer
+  install <bundle>     Install a bundle: machine layer, then your per-user layer.
+                       Brings the system up to date first (asks if updates wait)
   setup <bundle>       Set up an already-installed bundle for YOUR account
                        (no root, no polkit — it only writes your own home)
   refresh [<bundle>]   Re-apply installed bundles from the staged tree, WITHOUT
@@ -48,7 +49,7 @@ Options:
   --packages           With `remove`: also uninstall the bundle's packages, minus
                        any another installed bundle still lists. Without it the
                        exact `pacman -Rns` line is only printed
-  --yes                With `upgrade`: do not ask before going ahead
+  --yes                With `install` and `upgrade`: do not ask before going ahead
   --force              With `upgrade`: go ahead even while the engine is busy
                        (a generation in progress is cut off)
 
@@ -57,6 +58,9 @@ Notes:
   setup, unsetup and outdated do not.
   Bundles are self-contained under $PACKS_DIR; machine state is recorded in
   $STATE, your own layer in ~/$USER_STATE_REL.
+  install never puts new packages on an outdated system: pending repo updates are
+  installed first, in full, after one question. Without a terminal it refuses
+  unless --yes is given. AUR packages are not updated here — that is `w-update`.
   A bundle may declare AUDIENCE=maintainer: it is not a product but the tooling
   for developing W itself, so no catalogue offers it — the installer checklist,
   the Hub and the AI tools never name it, and `w-pack list --all` or an install

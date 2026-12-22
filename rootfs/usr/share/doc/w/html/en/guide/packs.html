@@ -143,6 +143,11 @@ spending someone else's disk on a choice they never made would be rude.</li>
 <strong>Set up</strong> button next to it. Nothing is broken — it is an honest &quot;not yet&quot;, and
 one click (or <code>w-pack setup &lt;name&gt;</code>) finishes it. On a single-account machine
 you will rarely see this state, because installing does both halves for you.</p>
+<p>A pack installs only on an up-to-date system. If updates are waiting, W shows how
+many, asks once, updates the system and then goes on with the pack; answer no and
+nothing changes. If the kernel or the graphics driver was among them, reboot
+afterwards. Packages from the AUR are not part of this — they update with
+<code>w-update</code>, as usual.</p>
 <p>Installing is snapshotted like any other package change, so it is reversible the
 same way — see <a href="updates.html#if-an-update-goes-wrong">the update guide</a>.</p>
 <h2 id="removing-a-pack">Removing a pack <a class="anchor" href="#removing-a-pack" aria-hidden="true">#</a></h2>

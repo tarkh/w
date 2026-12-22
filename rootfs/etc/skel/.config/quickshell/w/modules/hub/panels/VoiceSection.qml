@@ -134,7 +134,7 @@ Column {
         actionText: Strings.t("hub.install")
         focused: sec.focusedKey === "voice:install"
         onActivated: {
-            Quickshell.execDetached(Term.exec(["sudo", "w-pack", "install", "ai-voice"]));
+            Quickshell.execDetached(Term.execHold(["sudo", "w-pack", "install", "ai-voice"]));
             Overlays.close("hub");
         }
     }

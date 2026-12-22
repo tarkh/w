@@ -259,7 +259,7 @@ Item {
                         ? Term.execHold(["sudo", "w-pack", "upgrade", pname])
                         : onMachine
                         ? Term.exec(["w-pack", "setup", pname])
-                        : Term.exec(["sudo", "w-pack", "install", pname]))
+                        : Term.execHold(["sudo", "w-pack", "install", pname]))
                     onRemoveActivated: root.askRemove(pname, setUpForMe)
                 }
             }

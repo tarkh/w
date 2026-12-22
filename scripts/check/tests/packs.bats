@@ -19,6 +19,7 @@ PACK_BIN="rootfs/usr/bin/w-pack"
 
 setup() {
   export W_PACKS_DIR="$BATS_TEST_TMPDIR/packs"
+  export W_FIRSTBOOT_FLAG="$BATS_TEST_TMPDIR/firstboot-pending"
   export W_PACKS_STATE="$BATS_TEST_TMPDIR/var/packs.json"
   export W_PACKS_WSTYLE_DROPIN="$BATS_TEST_TMPDIR/wstyle/modules.d"
   export W_PACKS_AI_SKILLS="$BATS_TEST_TMPDIR/ai/skills"
@@ -445,4 +446,84 @@ EOT
   ASSUME_YES=1 FORCE=1 run cmd_upgrade alpha
   [[ "$status" -eq 1 ]]
   [[ "$(cat "$BATS_TEST_TMPDIR/upgraded")" == *"|1" ]]
+}
+
+# ── install: the up-to-date gate ─────────────────────────────────────────────
+# checkupdates' contract: 0 = updates on stdout, 2 = none, 1 = could not check.
+stub_updates() {                                        # <exit-code> [line…]
+  UPD_RC="$1"; shift; UPD_OUT="$(printf '%s\n' "$@")"
+  checkupdates() { [[ -z "$UPD_OUT" ]] || printf '%s\n' "$UPD_OUT"; return "$UPD_RC"; }
+  refresh_update_status() { :; }
+  require_user() { TARGET_USER=alice; TARGET_HOME="$ALICE"; }
+}
+
+@test "install: a current system is only synced, before pre.sh and packages" {
+  mkbundle alpha; state_forget alpha; pre_row alpha
+  stub_pkg_install; stub_updates 2
+  run cmd_install alpha </dev/null
+  [[ "$status" -eq 0 ]]
+  [[ "$(head -1 "$BATS_TEST_TMPDIR/trace")" == "PKGS -Syu --noconfirm" ]]
+  [[ "$output" != *"reboot"* ]]
+  is_installed alpha
+}
+
+@test "install: pending updates without a terminal refuse and touch nothing" {
+  mkbundle alpha; state_forget alpha; pre_row alpha
+  stub_pkg_install; stub_updates 0 "foo 1-1 -> 2-1"
+  run cmd_install alpha </dev/null
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"--yes"* ]]
+  [[ ! -f "$BATS_TEST_TMPDIR/trace" ]]
+  ! is_installed alpha
+}
+
+@test "install: --yes updates first; a kernel among the updates asks for a reboot" {
+  mkbundle alpha; state_forget alpha; pre_row alpha
+  stub_pkg_install; stub_updates 0 "foo 1-1 -> 2-1" "linux-zen 7.1-1 -> 7.2-1"
+  ASSUME_YES=1
+  run cmd_install alpha </dev/null
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"2 system update(s)"* && "$output" == *"reboot before relying"* ]]
+  [[ "$(head -1 "$BATS_TEST_TMPDIR/trace")" == "PKGS -Syu --noconfirm" ]]
+  is_installed alpha
+}
+
+@test "install: first boot updates without asking, whatever w-firstboot passed" {
+  mkbundle alpha; state_forget alpha; pre_row alpha
+  stub_pkg_install; stub_updates 0 "foo 1-1 -> 2-1"
+  touch "$W_FIRSTBOOT_FLAG"
+  run cmd_install alpha </dev/null
+  [[ "$status" -eq 0 ]]
+  [[ "$(head -1 "$BATS_TEST_TMPDIR/trace")" == "PKGS -Syu --noconfirm" ]]
+  is_installed alpha
+}
+
+@test "install: a failed system update stops before the bundle" {
+  mkbundle alpha; state_forget alpha; pre_row alpha
+  stub_pkg_install; stub_updates 0 "foo 1-1 -> 2-1"
+  w_pac() { return 1; }
+  ASSUME_YES=1
+  run cmd_install alpha </dev/null
+  [[ "$status" -eq 1 ]]
+  [[ ! -f "$BATS_TEST_TMPDIR/trace" ]]
+  ! is_installed alpha
+}
+
+@test "install: an update check that cannot run warns and goes on, without -Syu" {
+  mkbundle alpha; state_forget alpha; pre_row alpha
+  stub_pkg_install; stub_updates 1
+  run cmd_install alpha </dev/null
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"could not check for updates"* ]]
+  ! grep -q -- "-Syu" "$BATS_TEST_TMPDIR/trace"
+  is_installed alpha
+}
+
+@test "refresh: a failing setup.sh does not stop the next bundle, exit is 1" {
+  mkbundle alpha; mkbundle beta
+  echo 'exit 1' > "$W_PACKS_DIR/alpha/setup.sh"
+  echo "echo beta-setup >> '$BATS_TEST_TMPDIR/trace'" > "$W_PACKS_DIR/beta/setup.sh"
+  run cmd_refresh
+  [[ "$status" -eq 1 ]]
+  grep -q beta-setup "$BATS_TEST_TMPDIR/trace"
 }

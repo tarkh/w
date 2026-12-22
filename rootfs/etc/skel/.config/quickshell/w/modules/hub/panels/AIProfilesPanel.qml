@@ -1025,7 +1025,7 @@ Item {
                         actionText: Strings.t("hub.install")
                         focused: root.focusedKey === "installPack"
                         onActivated: {
-                            Quickshell.execDetached(Term.exec(["sudo", "w-pack", "install", "ai-extra"]));
+                            Quickshell.execDetached(Term.execHold(["sudo", "w-pack", "install", "ai-extra"]));
                             Overlays.close("hub");
                         }
                     }

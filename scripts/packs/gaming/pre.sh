@@ -6,9 +6,9 @@
 # Three things have to happen before the package layer even resolves:
 #   1. multilib enabled in pacman.conf — steam/umu-launcher/lib32-* live there,
 #      and it is off by default on Arch.
-#   2. `pacman -Sy` — w-pack's package layer never syncs on its own (a stale db
-#      merely 404s later); a brand-new repo needs an explicit sync or it is
-#      empty to every subsequent pacman/yay call in this bundle.
+#   2. `pacman -Syu` — w-pack brought the system up to date before this step, but
+#      a brand-new repo needs its own sync or it is empty to every subsequent
+#      pacman/yay call in this bundle. Never a bare -Sy: partial upgrades.
 #   3. The GPU-vendor lib32 stack (mesa/vulkan-*/nvidia-utils, picked by
 #      w-gpu-lib.sh) — installed HERE, before pkgs.txt, because steam depends
 #      on the virtual provider `lib32-vulkan-driver` and a non-interactive
@@ -64,7 +64,7 @@ fi
 
 # ── 2. Sync — a brand-new repo is empty until this runs ──────────────────
 info "Syncing package databases (new repo just enabled)..."
-pacman -Sy || { warn "pacman -Sy failed — package resolution below may 404."; }
+pacman -Syu --noconfirm || { warn "pacman -Syu failed — package resolution below may 404."; }
 
 # ── 3. Vendor lib32 stack, matched to this machine's GPU ─────────────────
 GPU_LIB="${W_GPU_LIB:-/usr/lib/w/w-gpu-lib.sh}"

@@ -8,6 +8,26 @@ missing or empty section fails the release.
 Written for the people running W, not for the people writing it: say what changed
 for them and what they have to do about it, not which files moved.
 
+## v0.28.1
+
+- **Installing a pack no longer fails on a system with updates waiting.** W used the
+  package lists already on the machine, so if you had not updated for a while the
+  download could stop with a 404: the mirrors no longer carried those versions.
+  `w-pack install` and the Hub now check first, say how many updates are waiting and
+  ask once; W then updates the system and goes on with the pack. Answer no and
+  nothing changes. If the kernel or the NVIDIA driver was updated, you are told to
+  reboot. AUR packages are not part of this: they still update with `w-update`.
+
+  In a script, where there is nobody to ask, the install stops instead; add `--yes`
+  to update without the question. The AI assistant is refused as well until the
+  system has been updated, which it does only with your approval.
+- **`ai-extra` is no longer listed as installed when Ollama failed to install.** If
+  that happened to you, run `w-update`, then `sudo w-pack install ai-extra`.
+- **The Hub keeps the terminal open after installing a pack**, so you can read what
+  went wrong if something did.
+- **A pack that fails to refresh during a W update no longer stops the packs after
+  it** from being refreshed.
+
 ## v0.28.0
 
 - **Talk to the assistant instead of typing: the new optional `ai-voice` pack.** It

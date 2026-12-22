@@ -106,6 +106,7 @@ AI_SKILLS="${W_PACKS_AI_SKILLS:-/usr/share/w/ai/skills}"  # curated AI knowledge
 MCP_DROPIN="${W_PACKS_MCP_DROPIN:-/usr/share/w/ai/mcp.d}"  # MCP server drop-ins (read by w-ai)
 DEPLOY_SDK="${W_PACKS_DEPLOY_SDK:-/usr/lib/w/lib/deploy.sh}"  # seed_user_file (config-ownership SDK)
 HYPR_RULES_DIR="${W_PACKS_HYPR_RULES_DIR:-/usr/share/w/hypr/rules.d}"  # Hyprland rule drop-ins (vendor layer)
+FIRSTBOOT_FLAG="${W_FIRSTBOOT_FLAG:-/var/lib/w/.firstboot-pending}"  # present until w-firstboot finishes
 
 # Command-line options, defaulted here rather than at the dispatch block below so
 # the functions that read them are also correct when this file is SOURCED (the
@@ -156,7 +157,8 @@ needs root) and a PER-USER layer (its tools and config in your home).
 
 Commands:
   list                 List available bundles and their state
-  install <bundle>     Install a bundle: machine layer, then your per-user layer
+  install <bundle>     Install a bundle: machine layer, then your per-user layer.
+                       Brings the system up to date first (asks if updates wait)
   setup <bundle>       Set up an already-installed bundle for YOUR account
                        (no root, no polkit — it only writes your own home)
   refresh [<bundle>]   Re-apply installed bundles from the staged tree, WITHOUT
@@ -184,7 +186,7 @@ Options:
   --packages           With \`remove\`: also uninstall the bundle's packages, minus
                        any another installed bundle still lists. Without it the
                        exact \`pacman -Rns\` line is only printed
-  --yes                With \`upgrade\`: do not ask before going ahead
+  --yes                With \`install\` and \`upgrade\`: do not ask before going ahead
   --force              With \`upgrade\`: go ahead even while the engine is busy
                        (a generation in progress is cut off)
 
@@ -193,6 +195,9 @@ Notes:
   setup, unsetup and outdated do not.
   Bundles are self-contained under $PACKS_DIR; machine state is recorded in
   $STATE, your own layer in ~/$USER_STATE_REL.
+  install never puts new packages on an outdated system: pending repo updates are
+  installed first, in full, after one question. Without a terminal it refuses
+  unless --yes is given. AUR packages are not updated here — that is \`w-update\`.
   A bundle may declare AUDIENCE=maintainer: it is not a product but the tooling
   for developing W itself, so no catalogue offers it — the installer checklist,
   the Hub and the AI tools never name it, and \`w-pack list --all\` or an install
@@ -451,6 +456,53 @@ pack_yay() {
   return $rc
 }
 
+# ── Up-to-date gate (install only) ───────────────────────────────────────────
+# A bundle's packages come from the local sync db. On a machine that has not been
+# updated for a while that db names versions the mirrors no longer carry (404),
+# and refreshing it alone (`pacman -Sy`) would put new packages next to old
+# libraries — a partial upgrade. So the system is brought up to date first, repo
+# packages only: AUR stays with w-update, where PKGBUILDs get read.
+#
+# `-Syu` runs even with nothing pending: a package that is NOT installed can be
+# stale in the db without showing up as an update, and there it is a plain sync.
+# A failed check (offline) is not a verdict: re-applying a bundle whose packages
+# are already here must keep working, so it warns and goes on.
+#
+# First boot never asks: the bundles were chosen in the wizard, and a question
+# there would hang the install unseen (stdin is tty1, the output feeds a progress
+# gauge). Recognised by the pending flag rather than by an argument, because the
+# w-firstboot that runs comes from the ISO and may be older than this file. Hence
+# also the stderr half of the terminal test: the prompt has to be visible.
+REBOOT_HINT=0
+ensure_system_current() {
+  local db pending rc=0 n ans
+  info "Checking that the system is up to date..."
+  # A private db dir: checkupdates' default is a predictable /tmp path, and this
+  # is root. World-readable, because pacman downloads as its own `alpm` user.
+  db="$(mktemp -d)"; chmod 755 "$db"
+  pending="$(CHECKUPDATES_DB="$db" checkupdates --nocolor 2>/dev/null)" || rc=$?
+  rm -rf "$db"
+  if [[ $rc -ne 0 && $rc -ne 2 ]]; then       # 2 = nothing pending
+    warn "could not check for updates (offline?) — continuing with the package lists on disk."
+    return 0
+  fi
+  if [[ -n "$pending" ]]; then
+    n="$(wc -l <<< "$pending")"
+    info "$n system update(s) pending — a bundle installs only on an up-to-date system."
+    if grep -qE '^(linux(-lts|-zen|-hardened)?|nvidia-utils) ' <<< "$pending"; then
+      REBOOT_HINT=1
+      info "The kernel or the graphics driver is among them: a reboot will be needed afterwards."
+    fi
+    if [[ $ASSUME_YES -ne 1 && ! -e "$FIRSTBOOT_FLAG" ]]; then
+      [[ -t 0 && -t 2 ]] || { err "system updates are pending and there is no terminal to confirm on — update the system first (w-update), or re-run with --yes"; exit 1; }
+      read -r -p "Update the system now and continue? [y/N] " ans || ans=""
+      [[ "$ans" == [yY]* ]] || { info "Nothing changed. Update with w-update, then install the bundle again."; exit 1; }
+    fi
+  fi
+  w_pac -Syu --noconfirm || { err "system update failed — bundle not installed; see above, or run w-update"; exit 1; }
+  [[ -z "$pending" ]] || refresh_update_status
+}
+
 install_pkgs() {
   local name="$1" bdir; bdir="$(bundle_dir "$name")"
   local list="$bdir/pkgs.txt"
@@ -706,7 +758,10 @@ cmd_install() {
   require_root "install"
   require_jq
   require_user
+  bundle_exists "$name" || { err "unknown bundle: $name (see 'w-pack list')"; exit 1; }
+  ensure_system_current
   install_bundle "$name"
+  [[ $REBOOT_HINT -eq 0 ]] || warn "the kernel or the graphics driver was updated — reboot before relying on '$name'."
   info "Done."
 }
 
@@ -764,6 +819,7 @@ cmd_refresh() {
     bundle_exists "$name" || { err "unknown bundle: $name (see 'w-pack list')"; exit 1; }
     is_installed "$name"  || { err "'$name' is not installed — nothing to refresh"; exit 1; }
     refresh_bundle "$name"
+    [[ $REFRESH_FAILED -eq 0 ]] || exit 1
     info "Done."
     return 0
   fi
@@ -773,9 +829,13 @@ cmd_refresh() {
     any=1
     refresh_bundle "$name"
   done < <(list_bundles)
+  [[ $REFRESH_FAILED -eq 0 ]] || exit 1
   if [[ $any -eq 0 ]]; then info "No installed bundles to refresh."; else info "Done."; fi
 }
 
+# One bundle's failing setup.sh must not keep the bundles after it from being
+# refreshed: it is reported, and the command as a whole exits 1.
+REFRESH_FAILED=0
 refresh_bundle() {
   local name="$1"
   info "Refreshing '$name' (config + w-style + AI + setup; packages untouched)..."
@@ -783,7 +843,7 @@ refresh_bundle() {
   deploy_wstyle         "$name"
   deploy_ai             "$name"
   deploy_mcp            "$name"
-  run_setup             "$name"
+  run_setup             "$name" || REFRESH_FAILED=1
   bundle_has_hypr_rules "$name" && reload_hyprland_sessions
 
   bundle_has_user_layer "$name" || return 0

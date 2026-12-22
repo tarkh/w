@@ -38,7 +38,8 @@ needs root) and a PER-USER layer (its tools and config in your home).
 
 Commands:
   list                 List available bundles and their state
-  install &lt;bundle&gt;     Install a bundle: machine layer, then your per-user layer
+  install &lt;bundle&gt;     Install a bundle: machine layer, then your per-user layer.
+                       Brings the system up to date first (asks if updates wait)
   setup &lt;bundle&gt;       Set up an already-installed bundle for YOUR account
                        (no root, no polkit — it only writes your own home)
   refresh [&lt;bundle&gt;]   Re-apply installed bundles from the staged tree, WITHOUT
@@ -66,7 +67,7 @@ Options:
   <span class="f">--packages</span>           With `remove`: also uninstall the bundle&#x27;s packages, minus
                        any another installed bundle still lists. Without it the
                        exact `pacman <span class="f">-Rns</span>` line is only printed
-  <span class="f">--yes</span>                With `upgrade`: do not ask before going ahead
+  <span class="f">--yes</span>                With `install` and `upgrade`: do not ask before going ahead
   <span class="f">--force</span>              With `upgrade`: go ahead even while the engine is busy
                        (a generation in progress is cut off)
 
@@ -75,6 +76,9 @@ Notes:
   setup, unsetup and outdated do not.
   Bundles are self-contained under $PACKS_DIR; machine state is recorded in
   $STATE, your own layer in ~/$USER_STATE_REL.
+  install never puts new packages on an outdated system: pending repo updates are
+  installed first, in full, after one question. Without a terminal it refuses
+  unless <span class="f">--yes</span> is given. AUR packages are not updated here — that is `<span class="w">w-update</span>`.
   A bundle may declare AUDIENCE=maintainer: it is not a product but the tooling
   for developing W itself, so no catalogue offers it — the installer checklist,
   the Hub and the AI tools never name it, and `<span class="w">w-pack</span> list <span class="f">--all</span>` or an install

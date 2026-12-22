@@ -13,7 +13,7 @@
 # runnable again, per account, via `w-pack setup ai-extra`.
 #
 # Idempotent; best-effort — a hiccup warns rather than aborting (packages are
-# already deployed by the time this runs). See ai-integration.md / pack-ai-extra.md.
+# already deployed by the time this runs), except a missing Ollama itself. See ai-integration.md / pack-ai-extra.md.
 
 set -uo pipefail   # NOT -e: keep going on non-fatal steps
 
@@ -48,6 +48,9 @@ elif ! pacman -Qq "$ollama_pkg" &>/dev/null; then
   info "Installing $ollama_pkg..."
   pacman -S --needed --noconfirm "$ollama_pkg" || warn "pacman install of $ollama_pkg failed."
 fi
+# The engine IS this bundle: without it everything below is moot, and exiting 0
+# would have w-pack record the bundle as installed.
+command -v ollama >/dev/null || { warn "ollama is not installed — ai-extra cannot be set up."; exit 1; }
 
 # ── 2. The model store: $DIR/ollama inside the shared `ai-models` store ─────
 # One store for every AI application on the machine (ai-models.conf): ComfyUI and

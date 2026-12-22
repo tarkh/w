@@ -37,7 +37,8 @@ def register(mcp):
     ) -> str:
         """Put an optional software bundle (W-Pack) on the machine — packages,
         config, setup (Tier 2: privileged; polkit prompt). Idempotent; AUR-heavy
-        bundles take a while. Not for a bundle already `[machine]` — that account
+        bundles take a while. Refuses while system updates are pending: run
+        w_system_update (plan → apply) first, then retry. Not for a bundle already `[machine]` — that account
         only needs unprivileged `w-pack setup <bundle>`."""
         if not _tool_on("PACKS"):
             return _disabled_msg("w_pack_install", "W_AI_TOOL_PACKS")

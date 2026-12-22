@@ -6,7 +6,7 @@ order: 10
 summary: What a pack is, the bundles W offers, installing one for the machine and setting it up for your account, and how to undo it.
 sources:
   - path: .claude/library/packs.md
-    sha256: fbe0a16fe90e626452bc41d0b960f193afa82f270caa516d68a689c21c6d2c4e
+    sha256: fe18451b02e6b2c0677a3563fb8dcadd61c123d49c09cea47ab5d2450b3562db
 ---
 
 W installs in two layers. The **base** is everything a working desktop needs and
@@ -132,6 +132,12 @@ That is why a pack can show **On this machine, but not set up for you** with a
 **Set up** button next to it. Nothing is broken — it is an honest "not yet", and
 one click (or `w-pack setup <name>`) finishes it. On a single-account machine
 you will rarely see this state, because installing does both halves for you.
+
+A pack installs only on an up-to-date system. If updates are waiting, W shows how
+many, asks once, updates the system and then goes on with the pack; answer no and
+nothing changes. If the kernel or the graphics driver was among them, reboot
+afterwards. Packages from the AUR are not part of this — they update with
+`w-update`, as usual.
 
 Installing is snapshotted like any other package change, so it is reversible the
 same way — see [the update guide](updates.md#if-an-update-goes-wrong).
