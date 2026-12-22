@@ -23,6 +23,7 @@ terminal_alt	apps	SUPER + SHIFT + Return
 launcher	apps	SUPER + D
 hub	apps	SUPER + Space
 assistant	apps	SUPER + W
+dictate	apps	SUPER + SHIFT + W
 volume	apps	SUPER + A
 powermenu	apps	SUPER + Backspace
 files	apps	SUPER + E

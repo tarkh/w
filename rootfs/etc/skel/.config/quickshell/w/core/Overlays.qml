@@ -114,6 +114,11 @@ Singleton {
     // change — so no popup is "closed" by suspending.
     property bool suspended: false
 
+    // The auth prompt (w-authd: polkit/keyring password) is up. Separate from
+    // `suspended`, which the Hub also raises on its own; dictation reads this so it
+    // never starts, nor types, while a password field holds the keyboard.
+    property bool authActive: false
+
     // Shared card width for the modal-center popups. Single source of truth so the
     // launcher, clipboard viewer, Hub and power menu all read as one centered surface
     // (their search fields / cards line up). Individual popups may still be wider only

@@ -43,6 +43,7 @@ M.actions = {
   { id = "launcher",     cat = "apps",   def = "SUPER + D",              dsp = function() return hl.dsp.global("quickshell:launcher") end },
   { id = "hub",          cat = "apps",   def = "SUPER + Space",          dsp = function() return hl.dsp.global("quickshell:hub") end },
   { id = "assistant",    cat = "apps",   def = "SUPER + W",              dsp = function() return hl.dsp.global("quickshell:assistant") end },
+  { id = "dictate",      cat = "apps",   def = "SUPER + SHIFT + W",      dsp = function() return hl.dsp.global("quickshell:dictate") end },
   { id = "volume",       cat = "apps",   def = "SUPER + A",              dsp = function() return hl.dsp.global("quickshell:volumecontrol") end },
   { id = "powermenu",    cat = "apps",   def = "SUPER + Backspace",      dsp = function() return hl.dsp.global("quickshell:powermenu") end },
   { id = "files",        cat = "apps",   def = "SUPER + E",              dsp = function() return hl.dsp.exec_cmd("uwsm app -- nemo") end },
@@ -124,8 +125,8 @@ M.actions = {
 
 -- Resize submap: SUPER+R (the resize_mode token) enters it; arrows resize the active
 -- window (repeating), Enter/Escape leave. Inner keys are fixed (not rebindable). Redefined
--- on every apply/reload — harmless.
-local function define_submaps()
+-- on every apply/reload — harmless. `dictate` = the dictate token's effective chord.
+local function define_submaps(dictate)
   hl.define_submap("resize", function()
     hl.bind("right", hl.dsp.window.resize({ x = 40, y = 0, relative = true }), { repeating = true })
     hl.bind("left",  hl.dsp.window.resize({ x = -40, y = 0, relative = true }), { repeating = true })
@@ -143,6 +144,27 @@ local function define_submaps()
   hl.define_submap("capture", function()
     hl.bind("SUPER + CTRL + ALT + Escape", hl.dsp.submap("reset"))
   end)
+
+  -- Dictation submap: the shell enters it while Super+Shift+W dictation listens, so
+  -- Escape cancels dictation instead of reaching the window (in a CLI agent it would
+  -- interrupt the agent) and the other W hotkeys stay quiet. Every other key passes
+  -- through to the window. Escape also resets here, not only in the shell, so it gets
+  -- you out even when the shell is dead. The dictate chord itself stays bound, so
+  -- pressing it again stops dictation and hold mode still sees the key go up.
+  hl.define_submap("dictate", function()
+    hl.bind("Escape", function()
+      hl.dispatch(hl.dsp.global("quickshell:dictate_cancel"))
+      hl.dispatch(hl.dsp.submap("reset"))
+    end)
+    if dictate and dictate ~= "" then hl.bind(dictate, hl.dsp.global("quickshell:dictate")) end
+    hl.bind("SUPER + CTRL + ALT + Escape", hl.dsp.submap("reset"))
+  end)
+
+  -- wtype (dictation's typist) must never fire a bind. Binds resolve keycodes through
+  -- the main layout, and wtype puts the text's first character on keycode 9, which is
+  -- Escape there. So inside the dictate submap that character would be eaten AND
+  -- cancel dictation. Hyprland names a virtual keyboard after its client.
+  hl.device({ name = "hl-virtual-keyboard-wtype", keybinds = false })
 end
 
 -- Fixed binds: media keys + mouse drag/resize. Always bound (not part of any profile in
@@ -184,7 +206,11 @@ function M.apply(hk)
     if chord and chord ~= "" then hl.bind(chord, dsp, flags) end
   end
 
-  define_submaps()
+  local dictate = map.dictate
+  for _, a in ipairs(M.actions) do
+    if dictate == nil and a.id == "dictate" then dictate = a.def end
+  end
+  define_submaps(dictate)
 
   for _, a in ipairs(M.actions) do
     bind_tok(a.id, a.def, a.dsp(), a.flags)

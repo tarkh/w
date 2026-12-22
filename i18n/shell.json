@@ -44,6 +44,82 @@
     "en": "Enter — ask in the terminal · Esc — close",
     "ru": "Enter — спросить в терминале · Esc — закрыть"
   },
+  "assistant.voice.listening": {
+    "en": "Listening… · microphone or Esc — stop",
+    "ru": "Слушаю… · микрофон или Esc — стоп"
+  },
+  "assistant.voice.recognizing": {
+    "en": "Recognizing…",
+    "ru": "Распознаю…"
+  },
+  "assistant.voice.autosend": {
+    "en": "Sending in %n% s · type or Esc to cancel",
+    "ru": "Отправка через %n% с · печать или Esc — отмена"
+  },
+  "assistant.voice.error.noEngine": {
+    "en": "Voice input: no speech model — Hub → AI → Voice",
+    "ru": "Голосовой ввод: нет модели речи — Хаб → ИИ → Голос"
+  },
+  "assistant.voice.error.noModel": {
+    "en": "Voice input: the chosen model is not downloaded — Hub → AI → Voice",
+    "ru": "Голосовой ввод: выбранная модель не скачана — Хаб → ИИ → Голос"
+  },
+  "assistant.voice.error.noKey": {
+    "en": "Voice input: no cloud API key — Hub → AI → Voice",
+    "ru": "Голосовой ввод: нет ключа облака — Хаб → ИИ → Голос"
+  },
+  "assistant.voice.error.mic": {
+    "en": "Voice input: no microphone found",
+    "ru": "Голосовой ввод: микрофон не найден"
+  },
+  "assistant.voice.error.generic": {
+    "en": "Voice input failed — details: w-voice status",
+    "ru": "Голосовой ввод не сработал — подробности: w-voice status"
+  },
+  "dictate.listening": {
+    "en": "Listening · Esc — cancel",
+    "ru": "Слушаю · Esc — отменить"
+  },
+  "dictate.holding": {
+    "en": "Listening while the keys are held · Esc — cancel",
+    "ru": "Слушаю, пока клавиши зажаты · Esc — отменить"
+  },
+  "dictate.recognizing": {
+    "en": "Recognizing…",
+    "ru": "Распознаю…"
+  },
+  "dictate.release": {
+    "en": "Let go of the keys to type the text",
+    "ru": "Отпустите клавиши — текст ждёт"
+  },
+  "dictate.waiting": {
+    "en": "Back to the window to type the text · Esc — drop it",
+    "ru": "Вернитесь в окно — текст ждёт · Esc — отбросить"
+  },
+  "dictate.autosend": {
+    "en": "Enter in %n% s · Esc — cancel",
+    "ru": "Enter через %n% с · Esc — отмена"
+  },
+  "dictate.error.blocked": {
+    "en": "Dictation is off while a password is asked for",
+    "ru": "Диктовка недоступна, пока запрошен пароль"
+  },
+  "dictate.error.noWindow": {
+    "en": "No window to type into",
+    "ru": "Нет окна для ввода"
+  },
+  "dictate.error.lost": {
+    "en": "The window did not come back — the text was dropped",
+    "ru": "Окно не вернулось — текст отброшен"
+  },
+  "dictate.error.type": {
+    "en": "Could not type the text — try paste in Hub → AI → Voice",
+    "ru": "Не удалось напечатать — попробуйте вставку: Хаб → ИИ → Голос"
+  },
+  "dictate.error.noPack": {
+    "en": "Voice input needs the ai-voice pack — Hub → AI → Voice",
+    "ru": "Для голоса нужен пак ai-voice — Хаб → ИИ → Голос"
+  },
   "ai.notReady.title": {
     "en": "AI is not configured yet",
     "ru": "AI ещё не настроен"
@@ -820,6 +896,14 @@
     "en": "Notifications",
     "ru": "Уведомления"
   },
+  "bar.type.microphone": {
+    "en": "Microphone in use",
+    "ru": "Микрофон занят"
+  },
+  "bar.microphone.inUse": {
+    "en": "Microphone in use:",
+    "ru": "Микрофон слушают:"
+  },
   "bar.type.recording": {
     "en": "Screen recording",
     "ru": "Запись экрана"
@@ -1487,6 +1571,154 @@
   "hub.aiAdvReaderMissing": {
     "en": "not found",
     "ru": "не найдено"
+  },
+  "hub.voiceTitle": {
+    "en": "Voice",
+    "ru": "Голос"
+  },
+  "hub.voiceInput": {
+    "en": "Voice input",
+    "ru": "Голосовой ввод"
+  },
+  "hub.voiceRequiresPack": {
+    "en": "Requires the ai-voice pack",
+    "ru": "Требуется пак ai-voice"
+  },
+  "hub.voiceEngine": {
+    "en": "Recognition",
+    "ru": "Распознавание"
+  },
+  "hub.voiceEngine.auto": {
+    "en": "Automatic (local)",
+    "ru": "Автоматически (локально)"
+  },
+  "hub.voiceEngine.lite": {
+    "en": "Local · lite",
+    "ru": "Локально · лёгкая"
+  },
+  "hub.voiceEngine.standard": {
+    "en": "Local · standard",
+    "ru": "Локально · стандарт"
+  },
+  "hub.voiceEngine.cloud": {
+    "en": "Cloud",
+    "ru": "Облако"
+  },
+  "hub.voiceNotDownloaded": {
+    "en": "not downloaded",
+    "ru": "не скачана"
+  },
+  "hub.voiceModelMissing": {
+    "en": "The model is not downloaded",
+    "ru": "Модель не скачана"
+  },
+  "hub.voiceDownload": {
+    "en": "Download",
+    "ru": "Скачать"
+  },
+  "hub.voiceProvider": {
+    "en": "Cloud provider",
+    "ru": "Облачный провайдер"
+  },
+  "hub.voiceKeyShared": {
+    "en": "Shared with the assistant's profiles that use this provider.",
+    "ru": "Общий с профилями ассистента, которые используют этого провайдера."
+  },
+  "hub.voiceLang": {
+    "en": "Language",
+    "ru": "Язык"
+  },
+  "hub.voiceLang.auto": {
+    "en": "Automatic",
+    "ru": "Автоматически"
+  },
+  "hub.voiceAutolisten": {
+    "en": "Listen when Super+W opens",
+    "ru": "Слушать при открытии Super+W"
+  },
+  "hub.voiceAutosend": {
+    "en": "After a pause",
+    "ru": "После паузы"
+  },
+  "hub.voiceAutosend.off": {
+    "en": "Only insert the text",
+    "ru": "Только вставить текст"
+  },
+  "hub.voiceAutosendAfter": {
+    "en": "Send after %n% s",
+    "ru": "Отправить через %n% с"
+  },
+  "hub.voiceSeconds": {
+    "en": "%n% s",
+    "ru": "%n% с"
+  },
+  "hub.voiceSilence": {
+    "en": "Stop listening after silence",
+    "ru": "Стоп при тишине"
+  },
+  "hub.voiceSilence.off": {
+    "en": "Never",
+    "ru": "Не останавливать"
+  },
+  "hub.voicePreview": {
+    "en": "Live preview",
+    "ru": "Живой предпросмотр"
+  },
+  "hub.voicePreview.auto": {
+    "en": "Automatic",
+    "ru": "Автоматически"
+  },
+  "hub.voiceDictateTitle": {
+    "en": "Dictation · Super+Shift+W into any field",
+    "ru": "Диктовка · Super+Shift+W в любое поле"
+  },
+  "hub.voiceDictateMode": {
+    "en": "Dictation",
+    "ru": "Диктовка"
+  },
+  "hub.voiceDictateMode.toggle": {
+    "en": "Press to start, again to stop",
+    "ru": "Нажать — старт, ещё раз — стоп"
+  },
+  "hub.voiceDictateMode.hold": {
+    "en": "Talk while the keys are held",
+    "ru": "Говорить, удерживая клавиши"
+  },
+  "hub.voiceDictateAutosend": {
+    "en": "After dictation",
+    "ru": "После диктовки"
+  },
+  "hub.voiceDictateAutosend.off": {
+    "en": "Only type the text",
+    "ru": "Только напечатать текст"
+  },
+  "hub.voiceDictateAutosendAfter": {
+    "en": "Press Enter after %n% s",
+    "ru": "Нажать Enter через %n% с"
+  },
+  "hub.voiceDictatePosition": {
+    "en": "Indicator",
+    "ru": "Индикатор"
+  },
+  "hub.voiceDictatePosition.bottom": {
+    "en": "At the bottom of the screen",
+    "ru": "Внизу экрана"
+  },
+  "hub.voiceDictatePosition.top": {
+    "en": "At the top of the screen",
+    "ru": "Вверху экрана"
+  },
+  "hub.voiceTypeMethod": {
+    "en": "Typing method",
+    "ru": "Способ ввода"
+  },
+  "hub.voiceTypeMethod.type": {
+    "en": "Keystrokes",
+    "ru": "Нажатия клавиш"
+  },
+  "hub.voiceTypeMethod.paste": {
+    "en": "Paste from the clipboard",
+    "ru": "Вставка через буфер"
   },
   "hub.aiCreate": {
     "en": "Create",
@@ -2459,6 +2691,10 @@
   "hotkeys.assistant": {
     "en": "W Assistant",
     "ru": "W Ассистент"
+  },
+  "hotkeys.dictate": {
+    "en": "Dictation (voice into any field)",
+    "ru": "Диктовка (голос в любое поле)"
   },
   "hotkeys.volume": {
     "en": "Volume control",

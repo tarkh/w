@@ -1,0 +1,16 @@
+# W Linux — local speech recognition server for `w-voice` (ai-voice W-Pack).
+#
+# Per account and on demand: never enabled, `w-voice` starts it on the first
+# phrase and `w-voice serve` exits by itself after IDLE_UNLOAD idle minutes
+# (voice.conf), giving the model's memory back. A clean idle exit must stay
+# stopped, hence Restart=on-failure, not always. Listens on 127.0.0.1 only, on a
+# per-account port (8178 + uid % 1000) — one user's audio never reaches another
+# user's server. See pack-ai-voice.md.
+[Unit]
+Description=W voice input: local speech recognition (whisper.cpp)
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/w-voice serve
+Restart=on-failure
+RestartSec=3

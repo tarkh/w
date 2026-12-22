@@ -31,6 +31,8 @@ set -euo pipefail
 # unset this degrades to a path that simply does not exist, and the commands report
 # "bar.json not found" instead of dying on an unbound variable.
 BAR_JSON="${W_BAR_JSON:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/quickshell/w/config/bar.json}"
+# The shipped bar.json `add` copies a block from.
+BAR_TEMPLATE="${W_BAR_TEMPLATE:-/etc/skel/.config/quickshell/w/config/bar.json}"
 DISPLAYS_JSON="${W_DISPLAYS_JSON:-${XDG_STATE_HOME:-${HOME:-}/.local/state}/w/displays.json}"
 
 err() { echo "w-bar: $*" >&2; }
@@ -55,6 +57,9 @@ Commands:
   monitor <output> <on|off>             Switch the whole bar on that output
   block <output> <id> <on|off|default>  Show/hide one block there; "default" drops the
                                         per-output override and follows bar.json again
+  add [--once] <id>                     Put a block W ships into your bar.json, where W
+                                        places it; no-op if it is there. --once: at most
+                                        one time ever (updates use it)
   reset [<output>]                      Drop per-output overrides (one output, or all)
   help                                  Show this help
 
@@ -72,6 +77,7 @@ Examples:
   w-bar block eDP-1 tray off
   w-bar monitor HDMI-A-1 on
   w-bar block HDMI-A-1 systemMonitors default
+  w-bar add microphone
 EOF
 }
 
@@ -315,6 +321,70 @@ cmd_reset() {
   else patch_cfg '.monitors = {}'; fi
 }
 
+# bar.json is user-owned, so a block W starts shipping later never arrives by itself.
+# `add` copies it (and its _comment_) from the shipped config: into the same zone, or the
+# same parent for a nested item, after the nearest shipped predecessor this file still
+# has — else before the nearest successor, else at the end. The user's own blocks are
+# never touched or reordered. A block without an id (older files) is matched by type.
+#
+# --once is the update's door (mod_quickshell): the id is recorded in `delivered`, in
+# this same file, and a recorded id is never added again — so deleting the block sticks.
+# The shipped file already lists its ids there, which covers accounts created later.
+cmd_add() {
+  local once=false id=""
+  while (($#)); do
+    case "$1" in
+      --once) once=true ;;
+      -*) err "add: unknown option: $1"; exit 2 ;;
+      *)  [[ -z "$id" ]] || { err "add: one <id> at a time"; exit 2; }
+          id="$1" ;;
+    esac
+    shift
+  done
+  [[ -n "$id" ]] || { err "add: <id> required"; exit 2; }
+  require_cfg
+  [[ -f "$BAR_TEMPLATE" ]] || die "shipped bar.json not found: $BAR_TEMPLATE"
+
+  local row type zone parent
+  row="$(BAR_JSON="$BAR_TEMPLATE" catalog_tsv | awk -F'\t' -v w="$id" '$1 == w')"
+  [[ -n "$row" ]] || die "W ships no block with id: $id"
+  # Not `read` with IFS=tab: a tab is IFS whitespace, so an empty field would collapse.
+  type="$(cut -f2 <<< "$row")"; zone="$(cut -f3 <<< "$row")"; parent="$(cut -f4 <<< "$row")"
+
+  local delivered present
+  delivered="$(jq -r --arg id "$id" '(.delivered // []) | index($id) != null' "$BAR_JSON")" \
+    || die "cannot read $BAR_JSON"
+  [[ "$once" == true && "$delivered" == true ]] && return 0
+  present="$(jq -r --arg id "$id" --arg t "$type" '
+    [ (.blocks // {})[][] | ., (.items // [])[]? ]
+    | any(.id == $id or (.id == null and .type == $t))' "$BAR_JSON")" || die "cannot read $BAR_JSON"
+  [[ "$present" == true && "$delivered" == true ]] && return 0
+  if [[ "$present" != true && -n "$parent" ]] && ! block_exists "$parent"; then
+    die "$id belongs inside $parent, which is not in your bar — run: w-bar add $parent"
+  fi
+
+  # shellcheck disable=SC2016  # jq program
+  patch_cfg --slurpfile tpl "$BAR_TEMPLATE" --arg id "$id" --arg t "$type" --arg z "$zone" \
+    --arg p "$parent" --argjson present "$present" '
+    def is($b): .id == $b.id or (.id == null and .type == $b.type);
+    def place($src):
+      . as $own
+      | ($src | map(.id == $id) | index(true)) as $i
+      | ([ $src[:$i] | reverse[] as $b | ($own | map(is($b)) | rindex(true)) | values ][0]) as $after
+      | ([ $src[$i+1:][]         as $b | ($own | map(is($b)) | index(true))  | values ][0]) as $before
+      | (if $after != null then $after + 1 elif $before != null then $before else length end) as $at
+      | .[:$at] + [$src[$i]] + .[$at:];
+    $tpl[0] as $w
+    | if $present then .
+      elif $p == "" then .blocks[$z] = ((.blocks[$z] // []) | place($w.blocks[$z]))
+      else ($w.blocks[$z][] | select(.id == $p).items) as $src
+        | .blocks |= map_values(map(if .id == $p then .items = ((.items // []) | place($src)) else . end))
+      end
+    | ("_comment_" + $t) as $c
+    | if ($w | has($c)) and (has($c) | not) then .[$c] = $w[$c] else . end
+    | .delivered = ((.delivered // []) + [$id] | unique)'
+}
+
 # Source-guard: scripts/check/tests source this file for its pure helpers, and must
 # not trip the dispatch below (pattern from w-wallpaper / w-monitor).
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
@@ -324,6 +394,7 @@ case "${1:-}" in
   list)           shift; cmd_list "$@" ;;
   monitor)        shift; cmd_monitor "$@" ;;
   block)          shift; cmd_block "$@" ;;
+  add)            shift; cmd_add "$@" ;;
   reset)          shift; cmd_reset "$@" ;;
   help|--help|-h) usage ;;
   *)              err "unknown command: $1"; usage >&2; exit 2 ;;

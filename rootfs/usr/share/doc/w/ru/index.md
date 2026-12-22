@@ -90,5 +90,6 @@ W выводит `w-info`.
 - [`w-time`](reference/w-time.md) — Настройка часового пояса, системных часов и NTP (systemd-timesyncd).
 - [`w-update`](reference/w-update.md) — Обновление всех системных и AUR-пакетов (репозитории + AUR за один проход).
 - [`w-userdirs`](reference/w-userdirs.md) — Стандартные папки дома (Документы, Изображения, ...), следующие за языком.
+- [`w-voice`](reference/w-voice.md) — Голосовой ввод: речь в текст для ассистента и диктовки.
 - [`w-wallpaper`](reference/w-wallpaper.md) — Выбор обоев под текущую ступень разрешения.
 <!-- W-DOCS:reference-toc END -->

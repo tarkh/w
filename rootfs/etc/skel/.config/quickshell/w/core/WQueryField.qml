@@ -4,8 +4,9 @@
 // visual shell + text binding — key handling (list navigation, Escape-to-close,
 // Enter-to-act) differs per caller, so callers keep wiring `Keys.on*` and
 // `forceActiveFocus()` on `input` exactly as before extraction; this component only
-// dedupes the look. Optional leading `glyph` covers Assistant's brand robot icon;
-// Launcher/Clipboard simply leave it unset.
+// dedupes the look. Optional leading `glyph` covers Assistant's brand robot icon, and
+// optional `trailing` items (Assistant's microphone button) sit after the input;
+// Launcher/Clipboard simply leave both unset.
 import QtQuick
 import QtQuick.Controls
 import qs.core
@@ -17,6 +18,7 @@ Rectangle {
     property alias input: field
     property string placeholder: ""
     property string glyph: ""   // optional leading glyph (e.g. Assistant's robot icon)
+    default property alias trailing: trailingSlot.data   // optional items after the input
 
     height: 48
     radius: Geometry.radiusSm
@@ -39,7 +41,8 @@ Rectangle {
 
         TextField {
             id: field
-            width: root.glyph.length > 0 ? parent.width - parent.spacing - 22 : parent.width
+            width: parent.width - (root.glyph.length > 0 ? parent.spacing + 22 : 0)
+                                - (trailingSlot.width > 0 ? parent.spacing + trailingSlot.width : 0)
             anchors.verticalCenter: parent.verticalCenter
             verticalAlignment: TextInput.AlignVCenter
             background: null
@@ -50,6 +53,13 @@ Rectangle {
             font.pixelSize: 18
             selectionColor: Colors.accent
             selectedTextColor: Colors.accentFg
+        }
+
+        Item {
+            id: trailingSlot
+            anchors.verticalCenter: parent.verticalCenter
+            width: childrenRect.width
+            height: childrenRect.height
         }
     }
 }

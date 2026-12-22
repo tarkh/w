@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>w-voice · W Linux</title>
+<meta name="description" content="Voice input: speech to text for the assistant and dictation.">
+<link rel="icon" href="../../assets/logo.svg">
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../en/search-index.js" defer></script>
+<script src="../../assets/site.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-controls="nav"><span></span></button>
+  <a class="brand" href="../../en/index.html"><img src="../../assets/logo.svg" alt="W Linux"><span>Documentation</span></a>
+  <div class="search" role="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search" autocomplete="off" spellcheck="false" data-empty="Nothing found">
+    <kbd>/</kbd>
+    <ol id="hits" hidden></ol>
+  </div>
+  <nav class="langs"><b>en</b><a href="../../ru/reference/w-voice.html" hreflang="ru">ru</a></nav>
+</header>
+<div class="frame">
+  <nav id="nav" class="side"><h2>Getting started</h2><ul><li><a href="../index.html">W Linux documentation</a></li><li><a href="../hotkeys.html">Keyboard shortcuts</a></li><li><a href="../faq.html">FAQ</a></li></ul><h2>Desktop</h2><ul><li><a href="../guide/theming.html">Themes and wallpapers</a></li><li><a href="../guide/desktop.html">The desktop</a></li><li><a href="../guide/displays.html">Displays and night light</a></li><li><a href="../guide/input.html">Keyboard, mouse and touchpad</a></li></ul><h2>System</h2><ul><li><a href="../guide/updates.html">Keeping W up to date</a></li><li><a href="../guide/security.html">Security</a></li><li><a href="../guide/network.html">Network, DNS and the firewall</a></li><li><a href="../guide/power.html">Power and battery</a></li><li><a href="../recovery.html">Recovery — when W will not boot, or boots wrong</a></li></ul><h2>Software</h2><ul><li><a href="../guide/packs.html">Packs — optional software bundles</a></li></ul><h2>AI</h2><ul><li><a href="../guide/ai.html">The AI assistant</a></li></ul><h2>Reference</h2><ul><li><a href="index.html">Commands</a><ul><li><a href="w-ai.html">w-ai</a></li><li><a href="w-appearance.html">w-appearance</a></li><li><a href="w-bar.html">w-bar</a></li><li><a href="w-conf.html">w-conf</a></li><li><a href="w-crypt.html">w-crypt</a></li><li><a href="w-dns.html">w-dns</a></li><li><a href="w-fingerprint.html">w-fingerprint</a></li><li><a href="w-firewall.html">w-firewall</a></li><li><a href="w-help.html">w-help</a></li><li><a href="w-hotkeys.html">w-hotkeys</a></li><li><a href="w-info.html">w-info</a></li><li><a href="w-kbdlight.html">w-kbdlight</a></li><li><a href="w-kernel.html">w-kernel</a></li><li><a href="w-keyboard.html">w-keyboard</a></li><li><a href="w-langpack.html">w-langpack</a></li><li><a href="w-locale.html">w-locale</a></li><li><a href="w-logs.html">w-logs</a></li><li><a href="w-mirrors.html">w-mirrors</a></li><li><a href="w-monitor.html">w-monitor</a></li><li><a href="w-nightlight.html">w-nightlight</a></li><li><a href="w-notify.html">w-notify</a></li><li><a href="w-pack.html">w-pack</a></li><li><a href="w-pointer.html">w-pointer</a></li><li><a href="w-power.html">w-power</a></li><li><a href="w-record.html">w-record</a></li><li><a href="w-reset.html">w-reset</a></li><li><a href="w-rollback.html">w-rollback</a></li><li><a href="w-screenshot.html">w-screenshot</a></li><li><a href="w-secureboot.html">w-secureboot</a></li><li><a href="w-session.html">w-session</a></li><li><a href="w-ssh.html">w-ssh</a></li><li><a href="w-style.html">w-style</a></li><li><a href="w-sync.html">w-sync</a></li><li><a href="w-term.html">w-term</a></li><li><a href="w-theme.html">w-theme</a></li><li><a href="w-time.html">w-time</a></li><li><a href="w-update.html">w-update</a></li><li><a href="w-userdirs.html">w-userdirs</a></li><li><a href="w-voice.html" aria-current="page">w-voice</a></li><li><a href="w-wallpaper.html">w-wallpaper</a></li></ul></li></ul></nav>
+  <main>
+    <article>
+      <h1>w-voice</h1>
+      <p><code>w-voice</code> — Voice input: speech to text for the assistant and dictation.</p>
+<h2 id="usage">Usage <a class="anchor" href="#usage" aria-hidden="true">#</a></h2>
+<pre><code>Usage: <span class="w">w-voice</span> &lt;command&gt; [args]
+
+Info: Voice input: speech to text for the assistant and dictation.
+
+Commands:
+  status [<span class="f">--porcelain</span>]         Engine, models, recognition server, cloud key
+  session [<span class="f">--json</span>] [<span class="f">--hold</span>]    Listen until silence or `stop` on stdin; print each
+                               phrase (<span class="f">--json</span>: the event stream the shell reads;
+                               <span class="f">--hold</span>: only `stop` ends it, for push-to-talk)
+  type [<span class="f">--window</span> &lt;addr&gt;] [<span class="f">--enter</span>] [<span class="f">--after-lock</span>] [-- &lt;text&gt;]
+                               Type text (or press Enter) into the focused window
+  transcribe &lt;file.wav&gt;        Recognise a 16 kHz mono WAV file, print the text
+  config [<span class="f">--porcelain</span>]         Show the effective voice settings
+  config set &lt;KEY&gt; &lt;value&gt;     Change one setting in your ~/.config/w/voice.conf
+  model list [<span class="f">--porcelain</span>]     Local models and whether they are downloaded
+  model pull &lt;lite|standard&gt;   Download a local model into the shared store
+  serve                        Run the local recognition server (the
+                               <span class="w">w-whisper</span>.service user unit runs this)
+  help                         Show this help
+
+Settings (<span class="w">w-conf</span> cat voice):
+  ENGINE            auto (best local model) | lite | standard | cloud
+  LANG              auto | ru | en | ...
+  AUTOLISTEN        on | off — listen as soon as the Super+W palette opens
+  PALETTE_AUTOSEND  off | 1..5 — send after that many seconds of silence
+  SILENCE_STOP      off | 1..10 — stop listening after this much silence
+  PREVIEW           auto | on | off — text grows while you speak
+  CLOUD_PROVIDER    openrouter | openai | groq; its key: <span class="w">w-ai</span> key set &lt;name&gt;
+  CLOUD_MODEL       empty = the provider&#x27;s default
+  IDLE_UNLOAD       minutes before the local server frees its memory (0 = never)
+  DICTATE_MODE      toggle (Super+Shift+W starts and stops) | hold (talk while held)
+  DICTATE_AUTOSEND  off | 1..5 — press Enter that many seconds after dictation
+  DICTATE_POSITION  bottom | top — where the dictation indicator shows
+  TYPE_METHOD       type (wtype) | paste (clipboard + Ctrl+V, for picky apps)
+
+Session control (stdin):  stop — finish the phrase, exit;  cancel — drop it, exit
+
+Exit codes:
+  0  Success
+  1  Runtime error (no engine, no model, no microphone, recogniser failed)
+  2  Usage error
+  3  type: the window is no longer focused; nothing typed
+  4  type: the screen is locked; nothing typed
+
+Examples:
+  <span class="w">w-voice</span> session              <span class="c"># say something, the text is printed</span>
+  <span class="w">w-voice</span> config set ENGINE cloud
+  <span class="w">w-ai</span> key set openrouter      <span class="c"># the cloud key, shared with the assistant</span></code></pre>
+<p>This page is generated from the command's own help text (w-docs-refgen). The
+live version of the same text on a W machine: <code>w-voice help</code>.</p>
+
+    </article>
+    <nav class="pager"><a class="prev" href="w-userdirs.html"><small>Previous</small>w-userdirs</a><a class="next" href="w-wallpaper.html"><small>Next</small>w-wallpaper</a></nav>
+  </main>
+  <aside class="toc"></aside>
+</div>
+</body>
+</html>

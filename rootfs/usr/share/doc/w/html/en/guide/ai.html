@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The AI assistant · W Linux</title>
-<meta name="description" content="Opening the assistant, profiles for different setups, hosts and providers, where API keys are kept, how much it may do on its own, and the optional advanced stack.">
+<meta name="description" content="Opening the assistant, profiles for different setups, hosts and providers, where API keys are kept, how much it may do on its own, voice input, and the optional advanced stack.">
 <link rel="icon" href="../../assets/logo.svg">
 <link rel="stylesheet" href="../../assets/style.css">
 <script src="../../en/search-index.js" defer></script>
@@ -115,6 +115,40 @@ downloaded. Choosing <em>brave</em> for web search reveals its own API-key field
 works exactly like the one above.</p>
 <p>Nothing here is required for an ordinary chat session; it is the difference
 between an assistant that can look things up and one that can only answer.</p>
+<h2 id="voice-input">Voice input <a class="anchor" href="#voice-input" aria-hidden="true">#</a></h2>
+<p>With the optional <strong>ai-voice</strong> pack you can talk to the assistant instead of
+typing. A microphone button appears in the <code>Super+W</code> palette: press it, speak,
+and the recognised text lands in the prompt — Enter sends it as usual. Until
+the pack is installed, the <strong>Voice</strong> section here shows a single <strong>Install</strong>
+button.</p>
+<p>Speech is recognised <strong>on your machine</strong> by default. The pack downloads one
+model that suits it: <em>standard</em> on a computer with an AMD or NVIDIA graphics
+card, <em>lite</em> otherwise; the other can be downloaded from the same section.
+<strong>Recognition → Cloud</strong> sends the audio to OpenRouter, OpenAI or Groq instead —
+it uses the same API keys as the assistant's profiles, so a key you already
+stored for OpenRouter works for voice too. Automatic never picks the cloud.</p>
+<p>The other rows decide how listening behaves: the <strong>language</strong> (automatic
+detection, or a fixed one for short phrases), whether to <strong>listen as soon as
+<code>Super+W</code> opens</strong> (the microphone then starts active, and pressing it stops
+listening), whether to <strong>send the text by itself after a pause</strong> of a few
+seconds — a countdown on the microphone shows it, and typing or Esc cancels —
+or only insert it, when to <strong>stop listening after silence</strong>, and the <strong>live
+preview</strong> that grows the text while you speak. Esc first stops listening and
+keeps the text; a second Esc closes the palette.</p>
+<p><strong>Dictation</strong> puts your voice into any field, not only the palette:
+<code>Super+Shift+W</code> in a browser, a chat or a terminal — including a terminal with
+an AI agent — and each phrase is typed there as you finish it. A small pill at
+the bottom of the screen shows that it is listening, the phrase being
+recognised and a check mark for every phrase typed; Esc cancels without
+touching the window, and a click on the pulsing microphone on the bar finishes. With the palette open, the same keys switch its
+microphone. If you click into another window, the text waits until you come
+back, and nothing is ever typed into a lock screen or a password prompt.</p>
+<p>The <strong>Dictation</strong> rows set the mode — press once to start and again to stop
+(silence stops it too), or hold the keys while you talk, like a walkie-talkie,
+and the text goes in when you let go — whether to <strong>press Enter</strong> a few seconds
+after dictating, where the pill shows (bottom or top), and the <strong>typing
+method</strong>: keystrokes, which work almost everywhere, or the clipboard for an app
+that drops typed characters.</p>
 <h2 id="comfyui">ComfyUI <a class="anchor" href="#comfyui" aria-hidden="true">#</a></h2>
 <p>Generation of images and video is a separate optional bundle — see
 <a href="packs.html">the packs guide</a>. It runs ComfyUI as a system service: a node-based
@@ -184,7 +218,7 @@ and restores the previous version and its database if the new one fails.</li>
     </article>
     <nav class="pager"><a class="prev" href="packs.html"><small>Previous</small>Packs — optional software bundles</a><a class="next" href="../reference/index.html"><small>Next</small>Commands</a></nav>
   </main>
-  <aside class="toc"><h2>On this page</h2><ul><li><a href="#profiles">Profiles</a></li><li><a href="#host-provider-and-model">Host, provider and model</a></li><li><a href="#api-keys">API keys</a></li><li><a href="#mode-how-much-it-does-on-its-own">Mode: how much it does on its own</a></li><li><a href="#advanced">Advanced</a></li><li><a href="#comfyui">ComfyUI</a></li><li><a href="#invokeai">InvokeAI</a></li></ul></aside>
+  <aside class="toc"><h2>On this page</h2><ul><li><a href="#profiles">Profiles</a></li><li><a href="#host-provider-and-model">Host, provider and model</a></li><li><a href="#api-keys">API keys</a></li><li><a href="#mode-how-much-it-does-on-its-own">Mode: how much it does on its own</a></li><li><a href="#advanced">Advanced</a></li><li><a href="#voice-input">Voice input</a></li><li><a href="#comfyui">ComfyUI</a></li><li><a href="#invokeai">InvokeAI</a></li></ul></aside>
 </div>
 </body>
 </html>

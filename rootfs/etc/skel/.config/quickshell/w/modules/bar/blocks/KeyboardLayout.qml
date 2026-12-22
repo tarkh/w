@@ -74,7 +74,7 @@ Item {
                 try {
                     const d = JSON.parse(this.text || "{}");
                     const kbs = d.keyboards || [];
-                    block.kbNames = kbs.map(k => k.name).filter(n => n);
+                    block.kbNames = kbs.map(k => k.name).filter(n => n && !Xkb.isVirtual(n));
                     const kb = kbs.find(k => k.main) || kbs[0];
                     if (kb) {
                         block.codes = (kb.layout || "").split(",")
@@ -95,7 +95,7 @@ Item {
         function onRawEvent(event) {
             if (event.name !== "activelayout") return;
             const parts = (event.data || "").split(",");
-            parts.shift();
+            if (Xkb.isVirtual(parts.shift())) return;
             block.layoutFull = parts.join(",");
         }
     }

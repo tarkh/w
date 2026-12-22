@@ -3,10 +3,12 @@ title: The AI assistant
 section: guide
 category: ai
 order: 9
-summary: Opening the assistant, profiles for different setups, hosts and providers, where API keys are kept, how much it may do on its own, and the optional advanced stack.
+summary: Opening the assistant, profiles for different setups, hosts and providers, where API keys are kept, how much it may do on its own, voice input, and the optional advanced stack.
 sources:
   - path: .claude/library/w-ai.md
-    sha256: 4da0a88a4af98ca938314958c9c70d1d892a26594152f3af4ccd5f5b719a9fc4
+    sha256: c8f49bf620eb87cef8172d8644f8a09c5bf6c3b6c774d5f067c2df461a3d591f
+  - path: .claude/library/pack-ai-voice.md
+    sha256: df54404fe34b57865ab4dd65344458b16e131e99339e190b55d019643a32060f
   - path: .claude/library/ai-integration.md
     sha256: d5e2664c74d2b979039f2f2cea12ff09d7fdbbe06f227477edc6f9fc80a1a086
   - path: .claude/library/pack-comfyui.md
@@ -124,6 +126,46 @@ works exactly like the one above.
 
 Nothing here is required for an ordinary chat session; it is the difference
 between an assistant that can look things up and one that can only answer.
+
+## Voice input
+
+With the optional **ai-voice** pack you can talk to the assistant instead of
+typing. A microphone button appears in the `Super+W` palette: press it, speak,
+and the recognised text lands in the prompt — Enter sends it as usual. Until
+the pack is installed, the **Voice** section here shows a single **Install**
+button.
+
+Speech is recognised **on your machine** by default. The pack downloads one
+model that suits it: *standard* on a computer with an AMD or NVIDIA graphics
+card, *lite* otherwise; the other can be downloaded from the same section.
+**Recognition → Cloud** sends the audio to OpenRouter, OpenAI or Groq instead —
+it uses the same API keys as the assistant's profiles, so a key you already
+stored for OpenRouter works for voice too. Automatic never picks the cloud.
+
+The other rows decide how listening behaves: the **language** (automatic
+detection, or a fixed one for short phrases), whether to **listen as soon as
+`Super+W` opens** (the microphone then starts active, and pressing it stops
+listening), whether to **send the text by itself after a pause** of a few
+seconds — a countdown on the microphone shows it, and typing or Esc cancels —
+or only insert it, when to **stop listening after silence**, and the **live
+preview** that grows the text while you speak. Esc first stops listening and
+keeps the text; a second Esc closes the palette.
+
+**Dictation** puts your voice into any field, not only the palette:
+`Super+Shift+W` in a browser, a chat or a terminal — including a terminal with
+an AI agent — and each phrase is typed there as you finish it. A small pill at
+the bottom of the screen shows that it is listening, the phrase being
+recognised and a check mark for every phrase typed; Esc cancels without
+touching the window, and a click on the pulsing microphone on the bar finishes. With the palette open, the same keys switch its
+microphone. If you click into another window, the text waits until you come
+back, and nothing is ever typed into a lock screen or a password prompt.
+
+The **Dictation** rows set the mode — press once to start and again to stop
+(silence stops it too), or hold the keys while you talk, like a walkie-talkie,
+and the text goes in when you let go — whether to **press Enter** a few seconds
+after dictating, where the pill shows (bottom or top), and the **typing
+method**: keystrokes, which work almost everywhere, or the clipboard for an app
+that drops typed characters.
 
 ## ComfyUI
 

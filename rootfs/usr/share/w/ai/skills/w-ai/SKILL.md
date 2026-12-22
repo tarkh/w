@@ -9,7 +9,7 @@ description: >-
   configure yourself" requests.
 sources:
   - path: .claude/library/w-ai.md
-    sha256: 4da0a88a4af98ca938314958c9c70d1d892a26594152f3af4ccd5f5b719a9fc4
+    sha256: c8f49bf620eb87cef8172d8644f8a09c5bf6c3b6c774d5f067c2df461a3d591f
 ---
 
 # W AI (configuring the assistant)
@@ -53,7 +53,8 @@ a fleet machine, by `/etc/w/policy.d/ai.conf` — a site policy that pins a key 
   keyring (never plaintext). `set` prompts interactively — never ask the user to
   paste a key into chat.
 - `w-ai ask <text>` — seed a session with a question and stay interactive (what
-  the "Ask W" palette hands off to).
+  the "Ask W" palette hands off to). Voice input in that palette and its cloud keys
+  (the same `w-ai key` entries) → the `ai-voice` skill.
 - `w-ai ready` — exit 0 if the active config is launch-ready, else exit 1 with one
   reason word: `no-host-bin` (the host's CLI isn't installed), `not-logged-in` (it is
   installed but signed out), `no-provider`, `no-key`, `no-model`, `bad-host`. This is

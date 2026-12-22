@@ -522,7 +522,8 @@ Item {
         target: Hyprland
         function onRawEvent(event) {
             if (event.name !== "activelayout") return;
-            const parts = (event.data || "").split(","); parts.shift();
+            const parts = (event.data || "").split(",");
+            if (Xkb.isVirtual(parts.shift())) return;
             root.layoutFull = parts.join(",");
         }
     }

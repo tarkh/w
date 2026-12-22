@@ -1,0 +1,911 @@
+#!/usr/bin/env python3
+# w-voice — W Linux voice input: speech → text for the assistant and dictation.
+#
+# One listening SESSION = one process: the microphone (pw-record, 16 kHz mono s16)
+# is cut into phrases by a voice-activity detector, each phrase is recognised by
+# the configured engine, and the result is printed — as plain lines, or with
+# --json as an event stream the Quickshell shell (core/VoiceService.qml) consumes.
+#
+# Engines (voice.conf ENGINE): local whisper.cpp through a per-user recognition
+# server (w-whisper.service → `w-voice serve`, models in the shared ai-models
+# store), or any OpenAI-compatible cloud `/audio/transcriptions` endpoint with the
+# key the AI assistant already keeps in the keyring (`w-ai key set <provider>`).
+#
+# Control: the session reads commands on stdin — `stop` (finish the phrase being
+# spoken, then exit) and `cancel` (drop it, exit now). EOF is a cancel: the reader
+# is gone, nobody is left to receive text. See pack-ai-voice.md.
+import array
+import hashlib
+import io
+import json
+import math
+import os
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+import wave
+from pathlib import Path
+
+RATE = 16000
+FRAME = 480                      # 30 ms of 16 kHz mono
+FRAME_BYTES = FRAME * 2
+FRAME_S = FRAME / RATE
+
+# Segmenter tunables — mechanics, not settings.
+CALIBRATE_FRAMES = 5            # the first 150 ms only measure the room
+START_FRAMES = 3                 # 90 ms of voice opens a phrase
+PREROLL_FRAMES = 10              # 300 ms kept from before the opening, so the first syllable survives
+PHRASE_GAP_S = 0.6               # a pause this long closes the phrase
+MIN_PHRASE_S = 0.35              # shorter bursts are clicks/breaths, never sent
+MAX_PHRASE_S = 25.0              # a phrase is cut here even without a pause
+FIRST_SPEECH_TIMEOUT_S = 8.0     # nothing said at all → the session ends
+MIC_SILENT_TIMEOUT_S = 3.0       # not one frame from PipeWire → no usable input device
+MAX_SESSION_S = 300.0
+FLOOR_DB_MIN = -60.0
+SPEECH_MARGIN_DB = 10.0          # above the adaptive noise floor
+SPEECH_ABS_DB = -48.0            # and never quieter than this
+PREVIEW_EVERY_S = 0.7
+LEVEL_EVERY_S = 0.08
+
+SERVER_PORT_BASE = 8178          # + uid % 1000: one server per account, never shared
+SERVER_UNIT = "w-whisper.service"
+
+# Whisper hallucinates these on silence/noise (subtitle credits from its training
+# data). The segmenter never sends pure silence; this catches what slips through.
+HALLUCINATIONS = re.compile(
+    r"(субтитр|продолжение следует|спасибо за просмотр|подписывайтесь|"
+    r"редактор\s+субтитров|thanks? (you )?for watching|subtitles? by|amara\.org|"
+    r"^\W*$|^[\s♪♫*().-]+$)", re.IGNORECASE)
+
+ENGINES = ("auto", "lite", "standard", "cloud")
+SETTINGS = {                     # user-settable key → validator
+    "ENGINE": lambda v: v in ENGINES,
+    "LANG": lambda v: v == "auto" or re.fullmatch(r"[a-z]{2,3}", v) is not None,
+    "AUTOLISTEN": lambda v: v in ("on", "off"),
+    "PALETTE_AUTOSEND": lambda v: v == "off" or v in ("1", "2", "3", "4", "5"),
+    "SILENCE_STOP": lambda v: v == "off" or (v.isdigit() and 1 <= int(v) <= 10),
+    "PREVIEW": lambda v: v in ("auto", "on", "off"),
+    "IDLE_UNLOAD": lambda v: v.isdigit() and int(v) <= 1440,
+    "CLOUD_PROVIDER": lambda v: re.fullmatch(r"[a-z0-9_-]+", v) is not None,
+    "CLOUD_MODEL": lambda v: re.fullmatch(r"[A-Za-z0-9_./:-]*", v) is not None,
+    "DICTATE_MODE": lambda v: v in ("toggle", "hold"),
+    "DICTATE_AUTOSEND": lambda v: v == "off" or v in ("1", "2", "3", "4", "5"),
+    "DICTATE_POSITION": lambda v: v in ("bottom", "top"),
+    "TYPE_METHOD": lambda v: v in ("type", "paste"),
+}
+# Window classes that paste with Ctrl+Shift+V (in a terminal Ctrl+V is a control key).
+TERMINALS = ("com.mitchellh.ghostty", "foot", "footclient", "kitty", "alacritty",
+             "org.wezfurlong.wezterm", "org.gnome.ptyxis", "org.gnome.console")
+
+USAGE = """Usage: w-voice <command> [args]
+
+Info: Voice input: speech to text for the assistant and dictation.
+
+Commands:
+  status [--porcelain]         Engine, models, recognition server, cloud key
+  session [--json] [--hold]    Listen until silence or `stop` on stdin; print each
+                               phrase (--json: the event stream the shell reads;
+                               --hold: only `stop` ends it, for push-to-talk)
+  type [--window <addr>] [--enter] [--after-lock] [-- <text>]
+                               Type text (or press Enter) into the focused window
+  transcribe <file.wav>        Recognise a 16 kHz mono WAV file, print the text
+  config [--porcelain]         Show the effective voice settings
+  config set <KEY> <value>     Change one setting in your ~/.config/w/voice.conf
+  model list [--porcelain]     Local models and whether they are downloaded
+  model pull <lite|standard>   Download a local model into the shared store
+  serve                        Run the local recognition server (the
+                               w-whisper.service user unit runs this)
+  help                         Show this help
+
+Settings (w-conf cat voice):
+  ENGINE            auto (best local model) | lite | standard | cloud
+  LANG              auto | ru | en | ...
+  AUTOLISTEN        on | off — listen as soon as the Super+W palette opens
+  PALETTE_AUTOSEND  off | 1..5 — send after that many seconds of silence
+  SILENCE_STOP      off | 1..10 — stop listening after this much silence
+  PREVIEW           auto | on | off — text grows while you speak
+  CLOUD_PROVIDER    openrouter | openai | groq; its key: w-ai key set <name>
+  CLOUD_MODEL       empty = the provider's default
+  IDLE_UNLOAD       minutes before the local server frees its memory (0 = never)
+  DICTATE_MODE      toggle (Super+Shift+W starts and stops) | hold (talk while held)
+  DICTATE_AUTOSEND  off | 1..5 — press Enter that many seconds after dictation
+  DICTATE_POSITION  bottom | top — where the dictation indicator shows
+  TYPE_METHOD       type (wtype) | paste (clipboard + Ctrl+V, for picky apps)
+
+Session control (stdin):  stop — finish the phrase, exit;  cancel — drop it, exit
+
+Exit codes:
+  0  Success
+  1  Runtime error (no engine, no model, no microphone, recogniser failed)
+  2  Usage error
+  3  type: the window is no longer focused; nothing typed
+  4  type: the screen is locked; nothing typed
+
+Examples:
+  w-voice session              # say something, the text is printed
+  w-voice config set ENGINE cloud
+  w-ai key set openrouter      # the cloud key, shared with the assistant"""
+
+_USAGE_L10N = None
+
+
+def usage():
+    """The help text, localized through the shared catalog helper (English in USAGE
+    is the fallback for every failure). Same contract as w-session."""
+    global _USAGE_L10N
+    if _USAGE_L10N is None:
+        _USAGE_L10N = USAGE
+        try:
+            out = subprocess.run(["/usr/lib/w/w-i18n", "help", "w-voice"],
+                                 capture_output=True, text=True, check=True).stdout
+            if out.strip():
+                _USAGE_L10N = out.rstrip("\n")
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    return _USAGE_L10N
+
+
+class VoiceError(Exception):
+    """A runtime failure with a stable code the shell maps to a message."""
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def warn(msg):
+    print(f"w-voice: {msg}", file=sys.stderr, flush=True)
+
+
+# ── Configuration (w-conf) ───────────────────────────────────────────────────
+def conf_load():
+    """Shelling out to `w-conf` rather than parsing the layers here: priority,
+    scope and policy locks have exactly one implementation (w-conf-lib.sh)."""
+    try:
+        out = subprocess.run(["w-conf", "list", "voice", "--porcelain"],
+                             capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise VoiceError("config", f"cannot read the voice settings ({e})")
+    conf = {}
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 2:
+            conf[parts[0]] = parts[1]
+    return conf
+
+
+def conf_int(conf, key, default):
+    v = conf.get(key, "")
+    return int(v) if v.isdigit() else default
+
+
+def store_dir():
+    try:
+        d = subprocess.run(["w-conf", "get", "ai-models", "DIR", "/var/lib/w/ai-models"],
+                           capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        d = ""
+    return Path(d or "/var/lib/w/ai-models") / "whisper"
+
+
+def model_path(conf, name):
+    f = conf.get(f"MODEL_{name}", "")
+    return store_dir() / f if f else None
+
+
+def gpu_backend():
+    """The ggml GPU backend the ai-voice pack installed for this machine, if any —
+    whisper.cpp loads it from /usr/lib/ggml at run time."""
+    for name in ("cuda", "hip", "vulkan"):
+        if Path(f"/usr/lib/ggml/libggml-{name}.so").exists():
+            return name
+    return ""
+
+
+def cloud_key(provider):
+    try:
+        r = subprocess.run(["secret-tool", "lookup", "w-ai-provider", provider],
+                           capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def resolve_engine(conf):
+    """ENGINE → ('lite'|'standard'|'cloud'). auto picks the best local model that is
+    both downloaded and sensible on this hardware — never the cloud: audio leaving
+    the machine is an explicit choice (ENGINE=cloud), not a fallback."""
+    engine = conf.get("ENGINE", "auto")
+    if engine != "auto":
+        return engine
+    have = lambda n: (p := model_path(conf, n)) is not None and p.is_file()
+    if gpu_backend() and have("standard"):
+        return "standard"
+    if have("lite"):
+        return "lite"
+    if have("standard"):
+        return "standard"
+    raise VoiceError("no-engine", "no local model is downloaded (install the ai-voice "
+                     "pack, or choose the cloud: w-voice config set ENGINE cloud)")
+
+
+# ── Recognisers ──────────────────────────────────────────────────────────────
+def wav_bytes(pcm):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+def multipart(fields, file_bytes):
+    boundary = uuid.uuid4().hex
+    out = io.BytesIO()
+    for k, v in fields.items():
+        out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n'
+              f"Content-Type: audio/wav\r\n\r\n".encode())
+    out.write(file_bytes)
+    out.write(f"\r\n--{boundary}--\r\n".encode())
+    return out.getvalue(), f"multipart/form-data; boundary={boundary}"
+
+
+def clean(text):
+    text = re.sub(r"\s+", " ", text or "").strip()
+    return "" if HALLUCINATIONS.search(text) else text
+
+
+def runtime_dir():
+    d = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "w"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+class LocalRecogniser:
+    def __init__(self, conf, engine):
+        self.conf, self.engine = conf, engine
+        self.lang = conf.get("LANG", "auto") or "auto"
+        self.port = SERVER_PORT_BASE + os.getuid() % 1000
+        self.child = None              # our own server when the user unit is absent
+        self.ready = False
+
+    def url(self, path):
+        return f"http://127.0.0.1:{self.port}{path}"
+
+    def healthy(self):
+        try:
+            with urllib.request.urlopen(self.url("/health"), timeout=1) as r:
+                return r.status == 200
+        except (OSError, urllib.error.URLError):
+            return False
+
+    def ensure(self):
+        """Bring the recognition server up with the model ENGINE wants. The user unit
+        is the normal path (shared across sessions, idle-unloaded); without it the
+        session runs a private server for its own lifetime."""
+        if self.ready:
+            return
+        model = model_path(self.conf, self.engine)
+        if model is None or not model.is_file():
+            raise VoiceError("no-model", f"the {self.engine} model is not downloaded "
+                             f"(w-voice model pull {self.engine})")
+        state = runtime_dir() / "voice-server.model"
+        current = state.read_text().strip() if state.exists() else ""
+        if self.healthy() and current == str(model):
+            self.ready = True
+            return
+        if unit_installed():
+            # Already starting with the right model (another session got there
+            # first) → just wait; anything else → (re)start it with ours.
+            active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", SERVER_UNIT], check=False).returncode == 0
+            if not (active and current == str(model)):
+                subprocess.run(["systemctl", "--user", "restart", SERVER_UNIT], capture_output=True, check=False)
+        else:
+            self.child = subprocess.Popen(server_argv(model, self.port),
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            state.write_text(str(model))
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            if self.healthy():
+                self.ready = True
+                return
+            if self.child and self.child.poll() is not None:
+                break
+            time.sleep(0.2)
+        raise VoiceError("server", "the local recognition server did not start "
+                         "(journalctl --user -u w-whisper)")
+
+    def transcribe(self, pcm):
+        self.ensure()
+        (runtime_dir() / "voice-server.last").touch()
+        fields = {"response_format": "json", "temperature": "0"}
+        fields["language"] = self.lang
+        body, ctype = multipart(fields, wav_bytes(pcm))
+        req = urllib.request.Request(self.url("/inference"), data=body,
+                                     headers={"Content-Type": ctype})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.load(r).get("text", "")
+        except (OSError, urllib.error.URLError, ValueError) as e:
+            raise VoiceError("server", f"local recognition failed ({e})")
+
+    def close(self):
+        if self.child and self.child.poll() is None:
+            self.child.terminate()
+
+
+class CloudRecogniser:
+    def __init__(self, conf):
+        self.provider = conf.get("CLOUD_PROVIDER", "")
+        self.base = conf.get(f"CLOUD_URL_{self.provider}", "")
+        self.model = conf.get("CLOUD_MODEL") or conf.get(f"CLOUD_MODEL_{self.provider}", "")
+        self.lang = conf.get("LANG", "auto")
+        if not self.base or not self.model:
+            raise VoiceError("cloud", f"unknown cloud provider '{self.provider}' "
+                             "(no CLOUD_URL_/CLOUD_MODEL_ entry in voice.conf)")
+        self.key = cloud_key(self.provider)
+        if not self.key:
+            raise VoiceError("no-key", f"no API key for '{self.provider}' in the keyring "
+                             f"(w-ai key set {self.provider})")
+
+    def ensure(self):
+        pass
+
+    def transcribe(self, pcm):
+        fields = {"model": self.model, "response_format": "json"}
+        if self.lang and self.lang != "auto":
+            fields["language"] = self.lang
+        body, ctype = multipart(fields, wav_bytes(pcm))
+        req = urllib.request.Request(f"{self.base}/audio/transcriptions", data=body, headers={
+            "Content-Type": ctype, "Authorization": f"Bearer {self.key}"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r).get("text", "")
+        except urllib.error.HTTPError as e:
+            detail = e.read(300).decode(errors="replace")
+            raise VoiceError("cloud", f"{self.provider} answered {e.code}: {detail}")
+        except (OSError, urllib.error.URLError, ValueError) as e:
+            raise VoiceError("cloud", f"{self.provider} unreachable ({e})")
+
+    def close(self):
+        pass
+
+
+def make_recogniser(conf):
+    engine = resolve_engine(conf)
+    rec = CloudRecogniser(conf) if engine == "cloud" else LocalRecogniser(conf, engine)
+    return engine, rec
+
+
+# ── Phrase segmenter (energy VAD with an adaptive noise floor) ───────────────
+def frame_db(frame):
+    samples = array.array("h", frame)
+    if not samples:
+        return FLOOR_DB_MIN
+    rms = math.sqrt(sum(s * s for s in samples) / len(samples))
+    return 20 * math.log10(rms / 32768) if rms > 0 else FLOOR_DB_MIN
+
+
+class Segmenter:
+    """Feeds 30 ms frames; reports when a phrase opens, grows and closes. The noise
+    floor follows the room: it drops at once to a quieter frame and rises slowly,
+    so steady fan noise is learned while speech never is."""
+    def __init__(self):
+        self.floor = None               # set from the quietest calibration frame
+        self.calib = []
+        self.preroll = []
+        self.run = 0
+        self.phrase = None              # bytearray while open
+        self.gap = 0
+        self.voiced = 0
+
+    def feed(self, frame):
+        """→ (db, event) where event is None | 'open' | 'grow' | ('close', pcm)."""
+        db = frame_db(frame)
+        if self.floor is None:
+            self.calib.append(db)
+            self.preroll = (self.preroll + [frame])[-PREROLL_FRAMES:]
+            if len(self.calib) >= CALIBRATE_FRAMES:
+                self.floor = max(min(self.calib), FLOOR_DB_MIN)
+            return db, None
+        speech = db > max(self.floor + SPEECH_MARGIN_DB, SPEECH_ABS_DB)
+        if db < self.floor:
+            self.floor = max(db, FLOOR_DB_MIN)
+        elif not speech:
+            self.floor += 0.05 * (db - self.floor)
+        if self.phrase is None:
+            self.preroll = (self.preroll + [frame])[-PREROLL_FRAMES:]
+            self.run = self.run + 1 if speech else 0
+            if self.run >= START_FRAMES:
+                self.phrase = bytearray(b"".join(self.preroll))
+                self.gap, self.voiced, self.run = 0, START_FRAMES, 0
+                self.preroll = []
+                return db, "open"
+            return db, None
+        self.phrase += frame
+        if speech:
+            self.gap = 0
+            self.voiced += 1
+        else:
+            self.gap += 1
+        if self.gap * FRAME_S >= PHRASE_GAP_S or len(self.phrase) / 2 / RATE >= MAX_PHRASE_S:
+            return db, self.close()
+        return db, "grow"
+
+    def close(self):
+        pcm, voiced = bytes(self.phrase or b""), self.voiced
+        self.phrase, self.gap, self.voiced = None, 0, 0
+        if voiced * FRAME_S < MIN_PHRASE_S:
+            return ("close", None)
+        return ("close", pcm)
+
+    @property
+    def open(self):
+        return self.phrase is not None
+
+
+# ── Session ──────────────────────────────────────────────────────────────────
+class Session:
+    def __init__(self, conf, as_json, source=None, pace=False, hold=False):
+        self.conf, self.as_json, self.source, self.pace = conf, as_json, source, pace
+        self.hold = hold                # push-to-talk: only `stop` ends the session
+        self.out_lock = threading.Lock()
+        self.jobs = queue.Queue()
+        self.cmd = None                 # 'stop' | 'cancel' from stdin
+        self.failed = None
+        self.mic = None
+        self.frames_seen = 0
+        self.busy = False               # the worker is inside a recognition request
+        silence = conf.get("SILENCE_STOP", "2")
+        self.silence_stop = float(silence) if silence.isdigit() and not hold else None
+        self.engine, self.rec = make_recogniser(conf)
+        preview = conf.get("PREVIEW", "auto")
+        self.preview = preview == "on" or (preview == "auto" and self.engine == "standard")
+
+    def emit(self, ev, **kw):
+        with self.out_lock:
+            if self.as_json:
+                print(json.dumps({"ev": ev, **kw}, ensure_ascii=False), flush=True)
+            elif ev == "final" and kw.get("text"):
+                print(kw["text"], flush=True)
+            elif ev == "error":
+                warn(kw.get("msg", ""))
+
+    def worker(self):
+        while True:
+            job = self.jobs.get()
+            if job is None:
+                return
+            kind, pid, pcm = job
+            if kind == "partial" and not self.jobs.empty():
+                continue                # a newer partial or the final is waiting
+            try:
+                if kind == "warmup":
+                    self.rec.ensure()
+                    continue
+                self.busy = True
+                text = clean(self.rec.transcribe(pcm))
+            except VoiceError as e:
+                if not self.failed:
+                    self.failed = e
+                    self.emit("error", code=e.code, msg=str(e))
+                continue
+            finally:
+                self.busy = False
+            self.emit(kind, id=pid, text=text)
+
+    def stdin_reader(self):
+        for line in sys.stdin:
+            c = line.strip()
+            if c in ("stop", "cancel"):
+                self.command(c)
+                return
+        self.command("cancel")          # EOF: the reader is gone
+
+    def command(self, c):
+        """Ending the capture unblocks the frame loop even when the device delivers
+        nothing at all — a blocking read must never outlive a stop."""
+        self.cmd = c
+        if self.mic and self.mic.poll() is None:
+            self.mic.terminate()
+
+    def mic_watchdog(self):
+        if self.frames_seen == 0 and self.cmd is None:
+            self.failed = self.failed or VoiceError("mic", "no audio from the microphone (no input device, or it is muted at the source)")
+            self.emit("error", code="mic", msg=str(self.failed))
+            if self.mic and self.mic.poll() is None:
+                self.mic.terminate()
+
+    def frames(self):
+        """Yields 30 ms frames from the microphone, or from --input (test seam: the
+        same pipeline over a file, paced in real time only for the microphone)."""
+        if self.source:
+            with wave.open(self.source, "rb") as w:
+                if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (RATE, 1, 2):
+                    raise VoiceError("input", "input must be 16 kHz mono 16-bit WAV")
+                while (f := w.readframes(FRAME)):
+                    if self.pace:
+                        time.sleep(FRAME_S)
+                    yield f.ljust(FRAME_BYTES, b"\0")
+            for _ in range(int((PHRASE_GAP_S + 0.1) / FRAME_S)):
+                yield b"\0" * FRAME_BYTES          # a trailing pause closes the last phrase
+            return
+        if not shutil.which("pw-record"):
+            raise VoiceError("mic", "pw-record not found (PipeWire)")
+        threading.Timer(MIC_SILENT_TIMEOUT_S, self.mic_watchdog).start()
+        self.mic = subprocess.Popen(
+            ["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16",
+             "--latency", "30ms", "--raw", "-P",
+             "{ application.name = \"W Voice\" media.name = \"W voice input\" }", "-"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        while True:
+            f = self.mic.stdout.read(FRAME_BYTES)
+            if not f or len(f) < FRAME_BYTES:
+                if self.cmd is None and not self.failed:
+                    raise VoiceError("mic", "the microphone stream ended (no input device?)")
+                return
+            self.frames_seen += 1
+            yield f
+
+    def run(self):
+        if self.as_json and (not self.source or self.pace):   # a fast file run has no one to stop it
+            threading.Thread(target=self.stdin_reader, daemon=True).start()
+        worker = threading.Thread(target=self.worker, daemon=True)
+        worker.start()
+        self.jobs.put(("warmup", 0, None))      # load the model while the user starts talking
+        seg = Segmenter()
+        pid = 0
+        started = time.monotonic()
+        last_speech = None
+        last_level = last_preview = 0.0
+        t = 0.0                                 # stream time, seconds
+        self.emit("state", state="listening", engine=self.engine)
+        try:
+            for frame in self.frames():
+                t += FRAME_S
+                if self.cmd == "cancel" or self.failed:
+                    break
+                db, ev = seg.feed(frame)
+                if t - last_level >= LEVEL_EVERY_S:
+                    last_level = t
+                    self.emit("level", v=round(min(1.0, max(0.0, (db + 60) / 50)), 2))
+                if ev == "open":
+                    pid += 1
+                    last_speech = t
+                    self.emit("state", state="speech", id=pid)
+                elif ev == "grow":
+                    last_speech = t if seg.gap == 0 else last_speech
+                    if self.preview and t - last_preview >= PREVIEW_EVERY_S and self.jobs.empty():
+                        last_preview = t
+                        self.jobs.put(("partial", pid, bytes(seg.phrase)))
+                elif isinstance(ev, tuple):
+                    if ev[1] is not None:
+                        self.jobs.put(("final", pid, ev[1]))
+                    else:
+                        self.emit("final", id=pid, text="")
+                    self.emit("state", state="listening")
+                if self.cmd == "stop":
+                    break
+                if not seg.open:
+                    quiet = t - (last_speech if last_speech is not None else 0.0)
+                    if last_speech is None and quiet >= FIRST_SPEECH_TIMEOUT_S and not self.source and not self.hold:
+                        break
+                    if last_speech is not None and self.silence_stop and quiet >= self.silence_stop:
+                        break
+                if time.monotonic() - started > MAX_SESSION_S:
+                    break
+        except VoiceError as e:
+            self.failed = self.failed or e
+            self.emit("error", code=e.code, msg=str(e))
+        finally:
+            if self.mic and self.mic.poll() is None:
+                self.mic.terminate()
+        if self.cmd != "cancel" and not self.failed:
+            pcm = seg.close()[1] if seg.open else None
+            if pcm is not None:
+                self.jobs.put(("final", pid, pcm))
+            if pcm is not None or self.busy or not self.jobs.empty():
+                self.emit("state", state="recognizing")     # listening is over, text is not
+        if self.cmd == "cancel":
+            self.emit("state", state="cancelled")
+            os._exit(0)                 # an in-flight request is not worth waiting for
+        self.jobs.put(None)
+        worker.join()
+        self.rec.close()
+        self.emit("state", state="done")
+        return 1 if self.failed else 0
+
+
+# ── Local server (w-whisper.service) ─────────────────────────────────────────
+def unit_installed():
+    for d in ("/etc/systemd/user", "/usr/lib/systemd/user"):
+        if Path(d, SERVER_UNIT).exists():
+            return True
+    return False
+
+
+def server_argv(model, port):
+    threads = max(1, min(8, (os.cpu_count() or 2) // 2))
+    return ["whisper-server", "-m", str(model), "--host", "127.0.0.1", "--port", str(port),
+            "-t", str(threads), "-l", "auto", "-nt"]
+
+
+def cmd_serve():
+    """Foreground server for the user unit: resolve the engine, run whisper-server
+    on the per-account port, exit cleanly once idle for IDLE_UNLOAD minutes (the
+    unit is Restart=on-failure, so a clean exit stays stopped until next use)."""
+    conf = conf_load()
+    engine = resolve_engine(conf)
+    if engine == "cloud":
+        warn("ENGINE is cloud — no local server needed")
+        return 0
+    model = model_path(conf, engine)
+    if model is None or not model.is_file():
+        raise VoiceError("no-model", f"the {engine} model is not downloaded")
+    if not shutil.which("whisper-server"):
+        raise VoiceError("no-engine", "whisper-server not found (install the ai-voice pack)")
+    port = SERVER_PORT_BASE + os.getuid() % 1000
+    rt = runtime_dir()
+    (rt / "voice-server.model").write_text(str(model))
+    last = rt / "voice-server.last"
+    last.touch()
+    child = subprocess.Popen(server_argv(model, port))
+    stop = lambda *_: child.terminate()
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    idle = conf_int(conf, "IDLE_UNLOAD", 10) * 60
+    while child.poll() is None:
+        time.sleep(5)
+        if idle and time.time() - last.stat().st_mtime > idle:
+            child.terminate()
+            try:
+                child.wait(10)
+            except subprocess.TimeoutExpired:
+                child.kill()
+            (rt / "voice-server.model").unlink(missing_ok=True)
+            return 0
+    (rt / "voice-server.model").unlink(missing_ok=True)
+    return 0 if child.returncode in (0, -signal.SIGTERM) else 1
+
+
+# ── Commands ─────────────────────────────────────────────────────────────────
+def cmd_session(args):
+    as_json = "--json" in args
+    source = None
+    if "--input" in args:
+        i = args.index("--input")
+        source = args[i + 1] if i + 1 < len(args) else None
+        if not source:
+            return usage_error("--input needs a WAV file")
+    try:
+        s = Session(conf_load(), as_json, source, "--pace" in args, "--hold" in args)
+    except VoiceError as e:
+        if as_json:
+            print(json.dumps({"ev": "error", "code": e.code, "msg": str(e)}), flush=True)
+            print(json.dumps({"ev": "state", "state": "done"}), flush=True)
+        raise
+    return s.run()
+
+
+def cmd_transcribe(args):
+    if len(args) != 1:
+        return usage_error("transcribe needs one WAV file")
+    with wave.open(args[0], "rb") as w:
+        if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (RATE, 1, 2):
+            raise VoiceError("input", "input must be 16 kHz mono 16-bit WAV")
+        pcm = w.readframes(w.getnframes())
+    _, rec = make_recogniser(conf_load())
+    try:
+        print(clean(rec.transcribe(pcm)))
+    finally:
+        rec.close()
+    return 0
+
+
+def cmd_config(args):
+    if args[:1] == ["set"]:
+        if len(args) != 3:
+            return usage_error("config set needs <KEY> <value>")
+        key, val = args[1], args[2]
+        check = SETTINGS.get(key)
+        if check is None:
+            return usage_error(f"unknown or not user-settable key: {key}")
+        if not check(val):
+            return usage_error(f"invalid value for {key}: {val}")
+        r = subprocess.run(["w-conf", "set", "voice", key, "--user", "--", val], check=False)
+        return 0 if r.returncode == 0 else 1
+    conf = conf_load()
+    porcelain = "--porcelain" in args
+    for key in SETTINGS:
+        val = conf.get(key, "")
+        print(f"{key}\t{val}" if porcelain else f"  {key:<18}{val}")
+    return 0
+
+
+def hypr_json(*what):
+    r = subprocess.run(["hyprctl", "-j", *what], capture_output=True, text=True, check=False)
+    try:
+        return json.loads(r.stdout) if r.returncode == 0 else {}
+    except ValueError:
+        return {}
+
+
+def cmd_type(args):
+    """Dictation's typist. The shell knows the window dictation started in; this
+    checks it is still the focused one, and that no lock screen holds the keyboard
+    (under a session lock the window stays "active", so the text would land in the
+    password field), right before each phrase goes out. --after-lock: the last try
+    met the lock screen; give the unlocked window its keyboard focus back first."""
+    text, window, enter, after_lock = None, None, False, False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            text = " ".join(args[i + 1:])
+            break
+        if a == "--window" and i + 1 < len(args):
+            window, i = args[i + 1], i + 1
+        elif a == "--enter":
+            enter = True
+        elif a == "--after-lock":
+            after_lock = True
+        else:
+            return usage_error(f"type: unknown argument: {a}")
+        i += 1
+    if not text and not enter:
+        return usage_error("type needs -- <text> or --enter")
+    for tool in ("wtype", "hyprctl"):
+        if not shutil.which(tool):
+            raise VoiceError("type", f"{tool} not found")
+    def locked():
+        return subprocess.run(["pgrep", "-x", "hyprlock"], capture_output=True, check=False).returncode == 0
+    if not locked() and after_lock:
+        time.sleep(1.0)                 # the lock just went away; focus is coming back
+    if locked():
+        warn("the screen is locked — nothing typed")
+        return 4
+    active = hypr_json("activewindow")
+    addr = str(active.get("address", "")).removeprefix("0x")
+    if window is not None and addr != window.removeprefix("0x"):
+        warn("the window is no longer focused — nothing typed")
+        return 3
+    def run(*argv):
+        if subprocess.run(argv, check=False).returncode != 0:
+            raise VoiceError("type", f"{argv[0]} failed")
+    if text:
+        if conf_load().get("TYPE_METHOD", "type") == "paste" and shutil.which("wl-copy"):
+            run("wl-copy", "--", text)
+            mods = ["ctrl", "shift"] if str(active.get("class", "")).lower() in TERMINALS else ["ctrl"]
+            keys = [x for m in mods for x in ("-M", m)] + ["-k", "v"] + [x for m in mods for x in ("-m", m)]
+            run("wtype", *keys)
+        else:
+            run("wtype", "--", text)
+    if enter:
+        run("wtype", "-k", "Return")
+    return 0
+
+
+def model_rows(conf):
+    for name in ("lite", "standard"):
+        p = model_path(conf, name)
+        yield name, p, bool(p and p.is_file())
+
+
+def cmd_model(args):
+    conf = conf_load()
+    if not args or args[0] == "list":
+        porcelain = "--porcelain" in args
+        for name, p, ok in model_rows(conf):
+            if porcelain:
+                print(f"{name}\t{'present' if ok else 'absent'}\t{p}")
+            else:
+                print(f"  {name:<10}{'present' if ok else '-':<9}{p}")
+        return 0
+    if args[0] == "pull" and len(args) == 2 and args[1] in ("lite", "standard"):
+        return model_pull(conf, args[1])
+    return usage_error("model list | model pull <lite|standard>")
+
+
+def model_pull(conf, name):
+    dest = model_path(conf, name)
+    want = conf.get(f"MODEL_{name}_SHA256", "")
+    url = f"{conf.get('MODEL_URL', '')}/{conf.get(f'MODEL_{name}', '')}"
+    if dest is None or not want:
+        raise VoiceError("config", f"no catalog entry for the {name} model")
+    if dest.is_file():
+        print(f"w-voice: {name} model already present: {dest}")
+        return 0
+    if not os.access(dest.parent, os.W_OK):
+        raise VoiceError("store", f"{dest.parent} is not writable — the store belongs to the "
+                         "w-ai group (log in again after the ai-voice pack added you to it)")
+    tmp = dest.with_suffix(".part")
+    h = hashlib.sha256()
+    print(f"w-voice: downloading {name} model → {dest}", flush=True)
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            done = 0
+            while (chunk := r.read(1 << 20)):
+                f.write(chunk)
+                h.update(chunk)
+                done += len(chunk)
+                if total and sys.stderr.isatty():
+                    print(f"\r  {done * 100 // total:3d}%  {done >> 20}/{total >> 20} MiB",
+                          end="", file=sys.stderr, flush=True)
+        if sys.stderr.isatty():
+            print(file=sys.stderr)
+    except (OSError, urllib.error.URLError) as e:
+        tmp.unlink(missing_ok=True)
+        raise VoiceError("download", f"download failed ({e})")
+    if h.hexdigest() != want:
+        tmp.unlink(missing_ok=True)
+        raise VoiceError("download", "checksum mismatch — the download was discarded")
+    tmp.chmod(0o664)
+    tmp.rename(dest)
+    print(f"w-voice: {name} model ready.")
+    return 0
+
+
+def cmd_status(args):
+    conf = conf_load()
+    try:
+        engine = resolve_engine(conf)
+    except VoiceError:
+        engine = "none"
+    provider = conf.get("CLOUD_PROVIDER", "")
+    rows = [
+        ("installed", "yes" if shutil.which("whisper-server") else "no"),
+        ("engine", engine),
+        ("engine_setting", conf.get("ENGINE", "auto")),
+        ("gpu_backend", gpu_backend() or "cpu"),
+    ]
+    rows += [(f"model_{n}", "present" if ok else "absent") for n, _, ok in model_rows(conf)]
+    active = subprocess.run(["systemctl", "--user", "is-active", SERVER_UNIT],
+                            capture_output=True, text=True, check=False).stdout.strip() or "inactive"
+    rows += [("server", active), ("cloud_provider", provider),
+             ("cloud_key", "present" if cloud_key(provider) else "absent")]
+    rows += [(k.lower(), conf.get(k, "")) for k in ("AUTOLISTEN", "PALETTE_AUTOSEND", "LANG",
+                                                   "DICTATE_MODE", "DICTATE_AUTOSEND", "DICTATE_POSITION")]
+    for k, v in rows:
+        print(f"{k}\t{v}" if "--porcelain" in args else f"  {k:<18}{v}")
+    return 0
+
+
+def usage_error(msg):
+    warn(msg)
+    print("Run 'w-voice help' for usage.", file=sys.stderr)
+    return 2
+
+
+def main(argv):
+    cmd, args = (argv[0], argv[1:]) if argv else ("help", [])
+    table = {
+        "status": cmd_status, "session": cmd_session, "transcribe": cmd_transcribe,
+        "config": cmd_config, "model": cmd_model, "type": cmd_type, "serve": lambda a: cmd_serve(),
+    }
+    if cmd in ("help", "-h", "--help"):
+        print(usage())
+        return 0
+    fn = table.get(cmd)
+    if fn is None:
+        return usage_error(f"unknown command: {cmd}")
+    try:
+        return fn(args)
+    except VoiceError as e:
+        warn(str(e))
+        return 1
+    except KeyboardInterrupt:
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

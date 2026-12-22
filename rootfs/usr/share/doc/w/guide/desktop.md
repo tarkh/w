@@ -52,6 +52,10 @@ window's titlebar into another turns them into a resizable split. The basics:
 - **The bar** at the top: workspaces, active window, tray, clock, and status
   blocks (updates, network, audio). Which blocks it shows — and on which
   monitor — is set in **Hub → Appearance → Bar**.
+- **A microphone on the bar** means an application is recording from your
+  microphone right now; hover it to see which. No icon, nobody is listening.
+  Click it to open the audio panel, where the microphone can be muted. If you
+  removed the icon and want it back: `w-bar add microphone`.
 - **The launcher** (<kbd>Super+D</kbd>) starts apps and carries W actions
   (lock, screenshot, screen recording, calendar).
 - **The Hub** (<kbd>Super+Space</kbd>) is the control center — see the other

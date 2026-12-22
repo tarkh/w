@@ -98,7 +98,7 @@ Scope {
     // Auth is top-priority: suspend whatever popup is open so it steps aside, and
     // restore it when the prompt closes. (Idempotent with the Hub's own suspend when
     // the Hub itself triggered the pkexec.)
-    onActiveChanged: Overlays.suspended = root.active
+    onActiveChanged: { Overlays.suspended = root.active; Overlays.authActive = root.active; }
 
     // ── socket to w-authd ────────────────────────────────────────────────────
     // NB: `connected` is driven IMPERATIVELY, never bound to a literal `true`. A

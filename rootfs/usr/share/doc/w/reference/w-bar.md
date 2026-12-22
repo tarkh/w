@@ -21,6 +21,9 @@ Commands:
   monitor <output> <on|off>             Switch the whole bar on that output
   block <output> <id> <on|off|default>  Show/hide one block there; "default" drops the
                                         per-output override and follows bar.json again
+  add [--once] <id>                     Put a block W ships into your bar.json, where W
+                                        places it; no-op if it is there. --once: at most
+                                        one time ever (updates use it)
   reset [<output>]                      Drop per-output overrides (one output, or all)
   help                                  Show this help
 
@@ -38,6 +41,7 @@ Examples:
   w-bar block eDP-1 tray off
   w-bar monitor HDMI-A-1 on
   w-bar block HDMI-A-1 systemMonitors default
+  w-bar add microphone
 ```
 
 This page is generated from the command's own help text (w-docs-refgen). The

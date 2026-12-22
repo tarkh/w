@@ -7,7 +7,7 @@ description: >-
   before answering questions about how W is organized or which command to use.
 sources:
   - path: .claude/library/essentials.md
-    sha256: 17cb4c2d185ad184099e3e86e188b2c8ad8b06023618753f71068bff6777e601
+    sha256: 044bf09d2431de3b0f18482291fe5749bc480cd2d0e2d7ec54d127578a3ccd2f
   - path: .claude/library/w-help.md
     sha256: 8c25257c356a6703463d4673b42a6bb157315ae70ff646b15cce82a259b58410
 ---

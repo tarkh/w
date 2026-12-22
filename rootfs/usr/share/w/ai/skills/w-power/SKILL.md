@@ -17,7 +17,7 @@ sources:
   - path: .claude/library/quickshell-powermenu.md
     sha256: 5ca46fec4e666da87d1804205fe8381e75b34f65d76a826d55c8a52a03cc40ee
   - path: .claude/library/quickshell-bar.md
-    sha256: a3f19c6d40c72a88088a144b1d2a179f809e1a8bc8027c52536053bf8d8b406e
+    sha256: e9237e52735222ce9f80a6d7e9f78fdef8750f28c008b03be06999445ab16e44
   - path: .claude/library/package-hyprlock.md
     sha256: c86fee0f613668f1ab38d2e71cb332df9f4758492c2b80bf7cebf9853856b22b
 tools:

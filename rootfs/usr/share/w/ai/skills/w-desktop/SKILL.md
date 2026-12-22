@@ -16,11 +16,11 @@ sources:
   - path: .claude/library/quickshell.md
     sha256: da1b14d9d934188dd9b49ece41af8b58ab8d5abe06c6172e198e1c5ade171759
   - path: .claude/library/quickshell-bar.md
-    sha256: a3f19c6d40c72a88088a144b1d2a179f809e1a8bc8027c52536053bf8d8b406e
+    sha256: e9237e52735222ce9f80a6d7e9f78fdef8750f28c008b03be06999445ab16e44
   - path: .claude/library/w-bar.md
-    sha256: 763c1acafab94122e8a18c1c3f0b149eef2e54978f352f7ec4162b8241bdd787
+    sha256: 632bae6c49a4b8184ab7bf29706113ff9820032c1916f079440059d254ef3fba
   - path: .claude/library/quickshell-assistant.md
-    sha256: b296b0e3249a090498c07b6ccdcc39eb754df404119b9dd026a9584fd7abe185
+    sha256: 763256b1e3ecc44b635a81931e441fd268e92519ac46c02d1c32d2377917e788
   - path: .claude/library/quickshell-keyboard.md
     sha256: 0f132daff3b5514e1f520397d9489286c4fec4a03b654d94b6c7f564f0b1f0bc
   - path: .claude/library/w-screenshot.md
@@ -253,6 +253,8 @@ Everything shell-side is one Quickshell instance:
   question to `w-ai ask` in a terminal, where the session actually runs (streaming, tool
   approvals, the polkit password prompt). An empty prompt just opens a bare session. So the
   real conversation always lives in the terminal; the palette only captures the question.
+  With the `ai-voice` pack a microphone button in the field turns speech into that
+  question (see the `ai-voice` skill).
   Which runtime opens there is whatever the active AI profile selects — goose, or a
   provider CLI like Claude Code with W's tools, skills and memory already attached
   (see the `w-ai` skill). If the active AI config isn't launch-ready (missing
@@ -261,11 +263,18 @@ Everything shell-side is one Quickshell instance:
   instead of the prompt.
 - The shell config tree lives under `~/.config/quickshell/w/`. Theme colors/geometry/effects
   come from `w-style` (live); per-component behavior lives in JSON config files there.
-- Those `config/*.json` files are **user-owned**: an update never overwrites them. So a bar
-  block W starts shipping after the machine was installed does **not** appear by itself —
-  if a user asks why a new indicator is missing, that is the reason. `w-reset quickshell
-  .config/quickshell/w/config/bar.json` restores the shipped default (it backs the current
-  file up first), or they can add the block by hand.
+- Those `config/*.json` files are **user-owned**: an update never overwrites them. A bar
+  block W starts shipping later is offered to each account once by the update; if the user
+  deleted it, or it predates that mechanism, `w-bar add <id>` puts any shipped block back
+  in its usual place without touching the rest of the file (`w-bar list` shows what is
+  there now). `w-reset quickshell .config/quickshell/w/config/bar.json` restores the whole
+  shipped default instead (it backs the current file up first).
+- **Microphone icon on the bar** (block `microphone`) — some application is recording from
+  a real microphone right now; hovering names it. It is absent otherwise, and capturing
+  the system's *output* does not light it. An app that merely holds the microphone open
+  (a voice call client) keeps it lit — that is accurate, not a fault. It breathes while W
+  itself listens. Left-click stops a running dictation, otherwise opens the audio panel;
+  right-click opens the audio panel.
 
 ## Screenshots
 

@@ -414,6 +414,7 @@ Item {
                 arr.push({ field: "embed", key: "embed" });
             }
         }
+        for (const k of (voiceLoader.item ? voiceLoader.item.navKeys : [])) arr.push({ field: "voice", key: k });
         return arr;
     }
     readonly property var contentDesc: root.buildContent()
@@ -445,6 +446,7 @@ Item {
         case "search":      return searchRow;
         case "braveKey":    return braveKeyField;
         case "embed":       return embedRow;
+        case "voice":       return voiceLoader.item ? voiceLoader.item.itemFor(d.key) : null;
         }
         const item = root.profileItemFor(d.name);
         if (!item) return null;
@@ -1137,6 +1139,21 @@ Item {
                         value: root.localModelsValue()
                     }
                 }
+            }
+
+            // ── Voice (ai-voice pack) — a sibling file loaded like AppearancePanel's
+            // sections; it joins the roving list through navKeys/itemFor ──
+            Loader {
+                id: voiceLoader
+                width: col.width
+                source: "VoiceSection.qml"
+                onLoaded: { item.dropdown = menuLayer; item.keyReturnFocus = root; }
+            }
+            Binding {
+                target: voiceLoader.item
+                property: "focusedKey"
+                value: root.focusedKey
+                when: voiceLoader.status === Loader.Ready
             }
         }
     }

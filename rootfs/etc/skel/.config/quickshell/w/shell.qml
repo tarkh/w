@@ -19,6 +19,7 @@ import qs.modules.calendar
 import qs.modules.powermenu
 import qs.modules.notifications
 import qs.modules.auth
+import qs.modules.dictation
 
 ShellRoot {
     // Shared scrim+blur backdrop for the modal-center popups (launcher/clipboard/
@@ -35,6 +36,9 @@ ShellRoot {
     // "Ask W" assistant palette (Super+W, robot bar button). A thin prompt box that
     // hands off to `w-ai ask` in a terminal. See modules/assistant/.
     Assistant {}
+    // System dictation (Super+Shift+W, ai-voice pack): speech typed into the focused
+    // window, with the VoicePill showing its state. See modules/dictation/.
+    Dictation {}
     // Generic content overlay (title + Markdown body + action buttons), driven by
     // Overlays.openInfobox(). Used today by the assistant's readiness gate. See
     // modules/infobox/.

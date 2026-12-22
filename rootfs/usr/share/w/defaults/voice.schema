@@ -1,0 +1,31 @@
+# voice.schema — which layer may decide each key of the `voice` subsystem.
+#
+# Read by /usr/lib/w/w-conf-lib.sh (and its Python twin) during the load
+# pass; a user-layer assignment to a `system` key is dropped with a warning, and
+# `wconf_set` refuses to write it in the first place. See w-conf.md.
+#
+# Format: <KEY>\t<scope>       scope: system | user | both
+#
+# How a person talks to their own session is theirs: engine, language and the
+# palette's behaviour are `user`. Where audio may be sent is the one decision an
+# admin may want to own — the cloud endpoints and the model catalog (files,
+# hashes, download source) are `system`, so a user cannot point the recogniser at
+# an arbitrary URL or swap in an unverified model file. A fleet that forbids the
+# cloud altogether pins ENGINE through policy.d, which sits above the user layer.
+
+ENGINE	user
+LANG	user
+AUTOLISTEN	user
+PALETTE_AUTOSEND	user
+SILENCE_STOP	user
+PREVIEW	user
+DICTATE_MODE	user
+DICTATE_AUTOSEND	user
+DICTATE_POSITION	user
+TYPE_METHOD	user
+IDLE_UNLOAD	user
+CLOUD_PROVIDER	user
+CLOUD_MODEL	user
+CLOUD_URL_*	system
+CLOUD_MODEL_*	system
+MODEL_*	system

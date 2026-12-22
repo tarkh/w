@@ -33,6 +33,12 @@ Singleton {
         return root.codeToName[code] !== undefined ? root.codeToName[code] : code;
     }
 
+    // A virtual keyboard (Hyprland names them hl-virtual-keyboard-<client>: wtype for
+    // dictation, on-screen keyboards, password autotype) carries its own throwaway
+    // keymap, and Hyprland reports `activelayout` for it as for any keyboard — the
+    // layout indicator must not take that for the user's layout ("error").
+    function isVirtual(device) { return String(device || "").startsWith("hl-virtual-keyboard"); }
+
     // Layout code for a full XKB name (Hyprland's active_keymap). Falls back to the
     // parenthesised text / first token when a name isn't in the registry.
     function codeOf(fullName) {

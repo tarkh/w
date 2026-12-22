@@ -1,0 +1,8 @@
+# ai-voice bundle — packages (official repo).
+# One per line; '#' comments and blank lines ignored.
+#
+# The ggml GPU backend (ggml-vulkan) is NOT listed: whether the machine has a GPU
+# is decided by setup.sh (w-gpu-lib.sh), the same way ai-extra picks Ollama's.
+
+whisper-cpp          # whisper-server/whisper-cli; ggml CPU backends ride in as a dependency
+wtype                # types recognised text into the focused window (dictation)

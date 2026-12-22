@@ -1,0 +1,8 @@
+# ai-voice bundle — config ownership (deploy.sh SDK + w-reset).
+# TSV: <path>	<class>. All rows here are absolute → config/root<path> (always
+# managed).
+
+# The shared `w-ai` model-store group (same line as every AI pack's fragment).
+/usr/lib/sysusers.d/w-ai-voice.conf	managed
+# The per-account local recognition server, started on demand by `w-voice`.
+/etc/systemd/user/w-whisper.service	managed

@@ -7,6 +7,8 @@
 // tool approvals, polkit prompts). An empty prompt just opens a bare session. So the
 // palette is a thin, predictable input layer — one action, one destination. See
 // ai-integration.md §6 (host-approval ≠ polkit) and quickshell-assistant.md.
+// Voice (ai-voice pack): a microphone button in the field feeds recognised speech
+// into the same prompt through core/VoiceService — see pack-ai-voice.md.
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -78,10 +80,91 @@ Scope {
     // question is passed as one argv element (no shell), so spaces/quotes are safe.
     // Empty prompt → a bare `w-ai` session. All AI substance happens in that session.
     function submit(text) {
+        autosend.stop();
+        root.voiceCancel();
         const q = text.trim();
         Quickshell.execDetached(q.length > 0 ? Term.exec(["w-ai", "ask", q])
                                              : Term.exec(["w-ai"]));
         Overlays.close("assistant");
+    }
+
+    // ── Voice input ───────────────────────────────────────────────────────────
+    // The field shows: what was there before listening started + every final phrase
+    // + the phrase being spoken (its live, still-revised preview). Typing by hand
+    // drops the session (TextField.textEdited fires only for the user's edits).
+    // The voice service is shared with dictation (Super+Shift+W); the palette only
+    // shows, steers and cancels a session it started itself.
+    readonly property bool voiceOn: VoiceService.active && VoiceService.owner === "palette"
+    function voiceCancel() { if (root.voiceOn) VoiceService.cancel(); }
+    property string voiceBase: ""
+    property var voicePhrases: []
+    property string voicePartial: ""
+    property int autosendLeft: 0
+
+    function voiceRender() {
+        const spoken = root.voicePhrases.concat(root.voicePartial ? [root.voicePartial] : []).join(" ");
+        promptField.text = root.voiceBase && spoken ? root.voiceBase + " " + spoken : root.voiceBase + spoken;
+        promptField.input.cursorPosition = promptField.text.length;
+    }
+    function voiceStart() {
+        autosend.stop();
+        root.voiceBase = promptField.text.trim();
+        root.voicePhrases = [];
+        root.voicePartial = "";
+        VoiceService.start("palette", false);
+    }
+    function voiceToggle() {
+        if (root.voiceOn) VoiceService.stop();
+        else root.voiceStart();
+    }
+    function voiceErrorText(code) {
+        const known = { "no-engine": "noEngine", "no-model": "noModel", "no-key": "noKey", "mic": "mic" };
+        return Strings.t("assistant.voice.error." + (known[code] || "generic"));
+    }
+
+    Connections {
+        target: VoiceService
+        enabled: root.active
+        function onProbed() {
+            if (root.shown && VoiceService.available && VoiceService.autolisten && !VoiceService.active)
+                root.voiceStart();
+        }
+        function onPaletteToggle() {
+            if (!root.shown || !VoiceService.available) return;
+            if (autosend.running) autosend.stop();
+            else root.voiceToggle();
+        }
+        function onPartial(id, text) {
+            if (VoiceService.owner !== "palette") return;
+            autosend.stop();
+            root.voicePartial = text;
+            root.voiceRender();
+        }
+        function onPhrase(id, text) {
+            if (VoiceService.owner !== "palette") return;
+            if (text) root.voicePhrases = root.voicePhrases.concat([text]);
+            root.voicePartial = "";
+            root.voiceRender();
+            if (text && VoiceService.paletteAutosend > 0) {
+                root.autosendLeft = VoiceService.paletteAutosend;
+                autosend.restart();
+            }
+        }
+        function onStateChanged() {
+            if (root.voiceOn && VoiceService.state === "speech") autosend.stop();   // still talking — hold the send
+        }
+    }
+
+    // PALETTE_AUTOSEND: a visible per-second countdown on the microphone, aborted by
+    // speaking, typing, Escape or the button.
+    Timer {
+        id: autosend
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            root.autosendLeft -= 1;
+            if (root.autosendLeft <= 0) root.submit(promptField.text);
+        }
     }
 
     PanelWindow {
@@ -104,9 +187,12 @@ Scope {
         onVisibleChanged: {
             if (visible) {
                 promptField.input.forceActiveFocus();
+                VoiceService.probe();           // mic button + AUTOLISTEN, read fresh per open
             } else if (!root.active) {
                 // Reset only on a REAL close (not a suspend) so a restored palette keeps
-                // its text.
+                // its text. The microphone never outlives the palette.
+                autosend.stop();
+                root.voiceCancel();
                 promptField.text = "";
             }
         }
@@ -175,10 +261,76 @@ Scope {
                         // so only confirm/back resolve — but they resolve through the
                         // same resolver as every other W palette, so a profile that moves
                         // menu_back off Escape moves it here too (see core/HubNavKeys.qml).
+                        // While listening (or counting down to send), back first stops
+                        // that and keeps the text; the next back closes the palette.
                         input.Keys.onPressed: (e) => {
                             switch (HubNavKeys.fieldAction(e)) {
                             case "confirm": root.submit(promptField.text); e.accepted = true; return;
-                            case "back":    Overlays.close("assistant"); e.accepted = true; return;
+                            case "back":
+                                if (root.voiceOn || autosend.running) {
+                                    autosend.stop();
+                                    VoiceService.stop();
+                                } else {
+                                    Overlays.close("assistant");
+                                }
+                                e.accepted = true;
+                                return;
+                            }
+                        }
+
+                        Connections {
+                            target: promptField.input
+                            function onTextEdited() {
+                                autosend.stop();
+                                root.voiceCancel();
+                            }
+                        }
+
+                        // ── Microphone (shown only when `w-voice` has an engine) ──
+                        Rectangle {
+                            id: micBtn
+                            visible: VoiceService.available
+                            width: 32
+                            height: 32
+                            radius: width / 2
+                            color: root.voiceOn ? Colors.accent
+                                 : micMouse.containsMouse ? Colors.hover : "transparent"
+
+                            // Loudness halo: grows with the microphone level while listening.
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: parent.width
+                                height: width
+                                radius: width / 2
+                                color: "transparent"
+                                border.color: Colors.accent
+                                border.width: 2
+                                visible: root.voiceOn
+                                scale: 1 + VoiceService.level * 0.5
+                                opacity: 0.25 + VoiceService.level * 0.6
+                                Behavior on scale { NumberAnimation { duration: 80 } }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: autosend.running ? String(root.autosendLeft)
+                                                       : String.fromCodePoint(0xf036c)   // nf-md-microphone
+                                color: root.voiceOn ? Colors.accentFg
+                                     : autosend.running ? Colors.accentInk : Colors.muted
+                                font.family: Fonts.family
+                                font.pixelSize: 18
+                            }
+
+                            MouseArea {
+                                id: micMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (autosend.running) autosend.stop();
+                                    else root.voiceToggle();
+                                    promptField.input.forceActiveFocus();
+                                }
                             }
                         }
                     }
@@ -186,8 +338,12 @@ Scope {
                     // ── Hint line ─────────────────────────────────────────────
                     Text {
                         width: parent.width
-                        text: Strings.t("assistant.hints")
-                        color: Colors.muted
+                        text: autosend.running ? Strings.t("assistant.voice.autosend").replace("%n%", root.autosendLeft)
+                            : VoiceService.errorCode !== "" && !root.voiceOn ? root.voiceErrorText(VoiceService.errorCode)
+                            : root.voiceOn && VoiceService.state === "recognizing" ? Strings.t("assistant.voice.recognizing")
+                            : root.voiceOn ? Strings.t("assistant.voice.listening")
+                            : Strings.t("assistant.hints")
+                        color: VoiceService.errorCode !== "" && !root.voiceOn ? Colors.dangerBorder : Colors.muted
                         font.family: Fonts.family
                         font.pixelSize: 12
                         elide: Text.ElideRight

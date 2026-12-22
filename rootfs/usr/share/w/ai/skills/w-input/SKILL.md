@@ -11,7 +11,7 @@ description: >-
   where ~/Pictures and the other standard folders are.
 sources:
   - path: .claude/library/w-hotkeys.md
-    sha256: 1412907e2778150860aa8a8ee1b25668588e68d8254f1e145cc4bfc8fa05ac14
+    sha256: 8153739fd7b58ba0f380b3529f2f6bdf730adcc4568b5730e8d820b8dfc2756d
   - path: .claude/library/w-keyboard.md
     sha256: ce8652939203622146af301b8f3ca9294fb723e85a8706a261d902fd41bbbf35
   - path: .claude/library/w-locale.md

@@ -25,6 +25,7 @@ I18N_SRC="rootfs/etc/skel/.config/quickshell/w/core/i18n.json"
 setup() {
   W_BAR="$REPO/rootfs/usr/bin/w-bar"
   export W_BAR_JSON="$BATS_TEST_TMPDIR/bar.json"
+  export W_BAR_TEMPLATE="$REPO/$BAR_SRC"
   export W_DISPLAYS_JSON="$BATS_TEST_TMPDIR/displays.json"
   cp "$REPO/$BAR_SRC" "$W_BAR_JSON"
   echo '{"primary":"eDP-1"}' > "$W_DISPLAYS_JSON"
@@ -60,7 +61,7 @@ cfg() { jq -r "$1" "$W_BAR_JSON"; }
   ids="$(catalog_tsv < /dev/null | cut -f1)"
   dupes="$(sort <<< "$ids" | uniq -d)"
   [ -z "$dupes" ]
-  [ "$(wc -l <<< "$ids")" -eq 20 ]
+  [ "$(wc -l <<< "$ids")" -eq 21 ]
 }
 
 @test "shipped bar.json: nested items name their parent zone" {
@@ -259,5 +260,89 @@ hyprctl_stub() { # <json>
   while IFS=$'\t' read -r id state; do
     [ "$state" = "$(block_state eDP-1 "$id")" ]
   done < <(block_states eDP-1)
-  [ "$(block_states eDP-1 | wc -l)" -eq 20 ]
+  [ "$(block_states eDP-1 | wc -l)" -eq 21 ]
+}
+
+# ── add: delivering a shipped block into a user-owned file ───────────────────────
+# A file from before the block existed: no block, no comment, no `delivered`.
+old_cfg() {
+  jq 'del(.delivered, ._comment_microphone) | .blocks.end |= map(select(.id != "microphone"))' \
+    "$REPO/$BAR_SRC" > "$W_BAR_JSON"
+}
+end_ids() { cfg '[.blocks.end[].id // "-"] | join(" ")'; }
+
+@test "add: restores the shipped composition exactly, and only once" {
+  old_cfg
+  "$W_BAR" add microphone
+  [ "$(jq -S . "$W_BAR_JSON")" = "$(jq -S . "$REPO/$BAR_SRC")" ]
+  [ "$(end_ids)" = "$(jq -r '[.blocks.end[].id] | join(" ")' "$REPO/$BAR_SRC")" ]
+  local before; before="$(cat "$W_BAR_JSON")"
+  "$W_BAR" add microphone
+  [ "$(cat "$W_BAR_JSON")" = "$before" ]
+}
+
+@test "add --once: a block the user deleted stays deleted; a plain add brings it back" {
+  old_cfg
+  "$W_BAR" add --once microphone
+  [[ " $(end_ids) " == *" microphone "* ]]
+  jq '.blocks.end |= map(select(.id != "microphone"))' "$W_BAR_JSON" > "$W_BAR_JSON.t" && mv "$W_BAR_JSON.t" "$W_BAR_JSON"
+  "$W_BAR" add --once microphone
+  [[ " $(end_ids) " != *" microphone "* ]]
+  "$W_BAR" add microphone
+  [[ " $(end_ids) " == *" microphone "* ]]
+}
+
+@test "add --once: a block already there is recorded, not duplicated" {
+  jq 'del(.delivered)' "$REPO/$BAR_SRC" > "$W_BAR_JSON"
+  "$W_BAR" add --once microphone
+  [ "$(cfg '[.blocks.end[] | select(.id == "microphone")] | length')" -eq 1 ]
+  [ "$(cfg '.delivered | join(" ")')" = microphone ]
+}
+
+@test "add: keeps the user's order, edits and own blocks; falls back to a later neighbour" {
+  old_cfg
+  jq '.blocks.end = [{type:"button",settings:{label:"mine"}}, {type:"tray",id:"tray",settings:{iconSize:99}},
+                     {type:"recording",settings:{}}, {type:"clock",id:"x"}]
+      | .monitors = {"DP-1":{show:{tray:false}}}' "$W_BAR_JSON" > "$W_BAR_JSON.t" && mv "$W_BAR_JSON.t" "$W_BAR_JSON"
+  "$W_BAR" add microphone
+  [ "$(cfg '[.blocks.end[].type] | join(" ")')" = "button tray microphone recording clock" ]
+  [ "$(cfg '.blocks.end[1].settings.iconSize')" = 99 ]
+  [ "$(cfg '.monitors["DP-1"].show.tray')" = false ]
+}
+
+@test "add: an emptied zone still takes the block" {
+  old_cfg
+  jq 'del(.blocks.end)' "$W_BAR_JSON" > "$W_BAR_JSON.t" && mv "$W_BAR_JSON.t" "$W_BAR_JSON"
+  "$W_BAR" add microphone
+  [ "$(end_ids)" = microphone ]
+}
+
+@test "add: a nested item returns to its parent, and says so when the parent is gone" {
+  jq '(.blocks.center[] | select(.id == "systemMonitors").items) |= map(select(.id != "ram"))' \
+    "$REPO/$BAR_SRC" > "$W_BAR_JSON"
+  "$W_BAR" add ram
+  [ "$(cfg '[.blocks.center[] | select(.id == "systemMonitors").items[].id] | join(" ")')" = "cpu ram temp disk" ]
+  jq '.blocks.center |= map(select(.id != "systemMonitors"))' "$REPO/$BAR_SRC" > "$W_BAR_JSON"
+  run "$W_BAR" add ram
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"w-bar add systemMonitors"* ]]
+}
+
+@test "add: unknown id, missing id and a broken file fail and change nothing" {
+  run "$W_BAR" add nosuch;  [ "$status" -eq 1 ]
+  run "$W_BAR" add;         [ "$status" -eq 2 ]
+  [ "$(cat "$W_BAR_JSON")" = "$(cat "$REPO/$BAR_SRC")" ]
+  echo '{ broken' > "$W_BAR_JSON"
+  run "$W_BAR" add --once microphone
+  [ "$status" -eq 1 ]
+  [ "$(cat "$W_BAR_JSON")" = '{ broken' ]
+}
+
+@test "every block mod_quickshell delivers is shipped and pre-recorded as delivered" {
+  source "$REPO/scripts/install/modules/quickshell.sh"
+  local id
+  for id in "${W_BAR_DELIVER[@]}"; do
+    [ "$(jq --arg id "$id" '.delivered | index($id) != null' "$REPO/$BAR_SRC")" = true ]
+    catalog_tsv | cut -f1 | grep -qxF "$id"
+  done
 }

@@ -8,7 +8,7 @@ sources:
   - path: .claude/library/security.md
     sha256: 85649ab384308d1c5a2bdf97aebd4dc077ea08025974c54bb7d939a270c2f0a5
   - path: .claude/library/quickshell-bar.md
-    sha256: a3f19c6d40c72a88088a144b1d2a179f809e1a8bc8027c52536053bf8d8b406e
+    sha256: e9237e52735222ce9f80a6d7e9f78fdef8750f28c008b03be06999445ab16e44
 ---
 
 **Hub → Network** holds the settings you change rarely and want to find without

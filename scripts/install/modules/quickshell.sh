@@ -7,6 +7,22 @@
 # (apply.sh --style → subsystems `quickshell` + `motion`). Autostart and the $mod+D
 # global shortcut live in hyprland.lua (apply.sh --hyprland).
 
+# Bar blocks W started shipping after existing configs were seeded. bar.json is the user's
+# and is never overwritten, so each id listed here is offered to every account exactly
+# once: `w-bar add --once` records it in the file, and a block the user then deletes
+# stays deleted. Append new ids (and list them in the shipped bar.json's `delivered`).
+W_BAR_DELIVER=(microphone)
+
+# deliver_bar_blocks <user> <home> — as the user, who owns the file. Never fatal: a
+# hand-broken bar.json must not abort an update.
+deliver_bar_blocks() {
+  local id
+  for id in "${W_BAR_DELIVER[@]}"; do
+    runuser -u "$1" -- env -u XDG_CONFIG_HOME HOME="$2" /usr/bin/w-bar add --once "$id" \
+      || echo "  WARN: could not add the '$id' block to $1's bar — run \`w-bar add $id\` there."
+  done
+}
+
 mod_quickshell() {
   info "Installing Quickshell UI shell..."
   # quickshell        — QtQuick/QML Wayland shell (official Arch repo)
@@ -35,6 +51,8 @@ mod_quickshell() {
   # state. apply_rootfs already lays it down for `--all`; installing it explicitly
   # keeps a standalone `apply.sh --quickshell` self-contained (as in --style).
   install -Dm755 "$SRC/rootfs/usr/bin/w-notify" /usr/bin/w-notify
+  # w-bar, for the same reason: deliver_bar_blocks below runs it.
+  install -Dm755 "$SRC/rootfs/usr/bin/w-bar" /usr/bin/w-bar
 
   # Config (QML + default colors.json/motion.json) and the Qt icon-theme hint +
   # KDE colour scheme. Deployed to BOTH /etc/skel (the template for accounts yet to
@@ -133,6 +151,7 @@ mod_quickshell() {
     # seed-if-absent from the module manifest (single source of truth for deploy +
     # w-reset + drift, see lib/deploy.sh) so user edits survive re-apply.
     deploy_user_manifest quickshell "$wuser"
+    deliver_bar_blocks "$wuser" "$home_dir"
 
     # Live-reload the running shell so the freshly-deployed QML loads. Quickshell
     # watches its files, but rsync's atomic rename swaps the inode and the per-file

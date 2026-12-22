@@ -8,6 +8,36 @@ missing or empty section fails the release.
 Written for the people running W, not for the people writing it: say what changed
 for them and what they have to do about it, not which files moved.
 
+## v0.28.0
+
+- **Talk to the assistant instead of typing: the new optional `ai-voice` pack.** It
+  adds a microphone button to the `Super+W` palette: press it, speak, and the text
+  lands in the prompt. Speech is recognised on your own machine; the pack downloads
+  one model to suit it, about 550 MB with an AMD or NVIDIA graphics card and 190 MB
+  otherwise. You can choose a cloud service (OpenRouter, OpenAI or Groq) instead,
+  with the API keys the assistant already uses; W never picks the cloud by itself.
+  Install it from **Hub → AI → Voice** or with `sudo w-pack install ai-voice`; the
+  language, listening and sending options are in the same section.
+- **Dictation into any window.** With the pack installed, `Super+Shift+W` types what
+  you say into the focused window — a browser, a chat, a terminal with an AI agent.
+  A small pill shows what is being heard; Esc cancels. If you switch to another
+  window, the text waits until you come back, and it is never typed into a lock
+  screen or a password prompt.
+
+  `Super+Shift+W` is now taken even without the pack, where it only says that the
+  pack is needed. If you already use that chord for something else, move dictation
+  with `w-hotkeys set dictate "<chord>"` or switch it off with
+  `w-hotkeys set dictate ""`.
+- **The bar shows when something is listening to your microphone.** A microphone icon
+  appears while any application records from it; hover to see which one, click to
+  open the audio panel. It needs no pack. The update adds it to your existing bar
+  once, leaving your own changes alone; if you delete it, it stays deleted.
+- **`w-bar add <block>` puts back a bar block you removed**, in its usual place — for
+  example `w-bar add microphone`.
+- **The keyboard layout indicator no longer shows `ERROR` after a program types for
+  you.** Tools that enter text through a virtual keyboard, such as `wtype`, could
+  leave it that way until the next layout switch.
+
 ## v0.27.4
 
 - **ComfyUI and InvokeAI no longer break each other's model downloads.** Once you
