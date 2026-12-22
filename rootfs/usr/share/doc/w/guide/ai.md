@@ -8,7 +8,7 @@ sources:
   - path: .claude/library/w-ai.md
     sha256: c8f49bf620eb87cef8172d8644f8a09c5bf6c3b6c774d5f067c2df461a3d591f
   - path: .claude/library/pack-ai-voice.md
-    sha256: df54404fe34b57865ab4dd65344458b16e131e99339e190b55d019643a32060f
+    sha256: 48f32396eb0595aab8b9552b50768d3ee57413b8ba3198aa35cd73f2e24feba4
   - path: .claude/library/ai-integration.md
     sha256: d5e2664c74d2b979039f2f2cea12ff09d7fdbbe06f227477edc6f9fc80a1a086
   - path: .claude/library/pack-comfyui.md
@@ -150,6 +150,11 @@ seconds — a countdown on the microphone shows it, and typing or Esc cancels �
 or only insert it, when to **stop listening after silence**, and the **live
 preview** that grows the text while you speak. Esc first stops listening and
 keeps the text; a second Esc closes the palette.
+
+If the graphics chip cannot run the model — older Intel ones cannot — recognition
+moves to the processor by itself. It is slower there, up to ten seconds or so a
+phrase on an old laptop; choosing your language instead of automatic detection
+about halves that.
 
 **Dictation** puts your voice into any field, not only the palette:
 `Super+Shift+W` in a browser, a chat or a terminal — including a terminal with

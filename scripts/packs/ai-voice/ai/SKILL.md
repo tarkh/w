@@ -74,4 +74,7 @@ text goes in at release), `DICTATE_AUTOSEND` (off/1–5 s, then Enter),
 - Hotkeys dead and Escape not reaching apps → the compositor is stuck in the
   `dictate` submap: Escape or `SUPER+CTRL+ALT+Escape` leaves it.
 - Is the GPU used? `w-voice status` → `gpu_backend vulkan`; `cpu` means the
-  machine has no GPU backend installed.
+  machine has no GPU backend installed, or its GPU failed to run the model (old
+  Intel graphics) and recognition moved to the CPU by itself until logout.
+- Slow on a CPU → a fixed `LANG` is about twice as fast as `auto`; the `lite`
+  model or the cloud engine helps too.

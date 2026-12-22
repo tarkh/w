@@ -57,6 +57,11 @@ LEVEL_EVERY_S = 0.08
 
 SERVER_PORT_BASE = 8178          # + uid % 1000: one server per account, never shared
 SERVER_UNIT = "w-whisper.service"
+GGML_DIR = Path("/usr/lib/ggml")
+# Hides the GPU from ggml. whisper-server's own --no-gpu is not enough: the backend
+# still opens the device for its buffers, and on an unsupported GPU every request
+# then answers 500 from a server that looks healthy.
+NO_GPU_ENV = {"GGML_VK_VISIBLE_DEVICES": "", "CUDA_VISIBLE_DEVICES": "", "HIP_VISIBLE_DEVICES": ""}
 
 # Whisper hallucinates these on silence/noise (subtitle credits from its training
 # data). The segmenter never sends pure silence; this catches what slips through.
@@ -202,11 +207,23 @@ def model_path(conf, name):
 
 def gpu_backend():
     """The ggml GPU backend the ai-voice pack installed for this machine, if any —
-    whisper.cpp loads it from /usr/lib/ggml at run time."""
+    whisper.cpp loads it from /usr/lib/ggml at run time. None once the GPU has
+    failed in this login session (gpu_failed)."""
+    if (runtime_dir() / "voice-server.no-gpu").exists():
+        return ""
     for name in ("cuda", "hip", "vulkan"):
-        if Path(f"/usr/lib/ggml/libggml-{name}.so").exists():
+        if (GGML_DIR / f"libggml-{name}.so").exists():
             return name
     return ""
+
+
+def gpu_failed():
+    """The GPU could not run the model: stay on the CPU until logout, so a driver
+    update gets a fresh try. A GPU that has already recognised speech in this
+    session is not written off — it was busy (out of memory), not unsuitable."""
+    rt = runtime_dir()
+    if not (rt / "voice-server.gpu-ok").exists():
+        (rt / "voice-server.no-gpu").touch()
 
 
 def cloud_key(provider):
@@ -277,16 +294,10 @@ class LocalRecogniser:
         self.port = SERVER_PORT_BASE + os.getuid() % 1000
         self.child = None              # our own server when the user unit is absent
         self.ready = False
+        self.error = None              # it did not start: said once, never waited for again
 
     def url(self, path):
         return f"http://127.0.0.1:{self.port}{path}"
-
-    def healthy(self):
-        try:
-            with urllib.request.urlopen(self.url("/health"), timeout=1) as r:
-                return r.status == 200
-        except (OSError, urllib.error.URLError):
-            return False
 
     def ensure(self):
         """Bring the recognition server up with the model ENGINE wants. The user unit
@@ -294,35 +305,60 @@ class LocalRecogniser:
         session runs a private server for its own lifetime."""
         if self.ready:
             return
+        if self.error:
+            raise self.error
         model = model_path(self.conf, self.engine)
         if model is None or not model.is_file():
             raise VoiceError("no-model", f"the {self.engine} model is not downloaded "
                              f"(w-voice model pull {self.engine})")
         state = runtime_dir() / "voice-server.model"
         current = state.read_text().strip() if state.exists() else ""
-        if self.healthy() and current == str(model):
+        if server_healthy(self.port) and current == str(model):
             self.ready = True
             return
-        if unit_installed():
+        unit, gpu = unit_installed(), bool(gpu_backend())
+        if unit:
             # Already starting with the right model (another session got there
             # first) → just wait; anything else → (re)start it with ours.
-            active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", SERVER_UNIT], check=False).returncode == 0
-            if not (active and current == str(model)):
-                subprocess.run(["systemctl", "--user", "restart", SERVER_UNIT], capture_output=True, check=False)
+            if not (unit_state() == "active" and current == str(model)):
+                # reset-failed: our restarts must not run into the unit's start limit
+                for verb in ("reset-failed", "restart"):
+                    subprocess.run(["systemctl", "--user", verb, SERVER_UNIT], capture_output=True, check=False)
         else:
-            self.child = subprocess.Popen(server_argv(model, self.port),
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.child = start_server(model, self.port, gpu, quiet=True)
             state.write_text(str(model))
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
-            if self.healthy():
+            if server_healthy(self.port):
                 self.ready = True
                 return
-            if self.child and self.child.poll() is not None:
+            if unit and unit_state() == "failed":
                 break
+            if self.child and self.child.poll() is not None:
+                if not gpu:
+                    break
+                gpu_failed()
+                gpu = False
+                self.child = start_server(model, self.port, gpu, quiet=True)
             time.sleep(0.2)
-        raise VoiceError("server", "the local recognition server did not start "
-                         "(journalctl --user -u w-whisper)")
+        self.error = VoiceError("server", "the local recognition server did not start "
+                                "(journalctl --user -u w-whisper)")
+        raise self.error
+
+    def retry_on_cpu(self):
+        """A request failed. If the GPU has never worked in this session, blame it
+        and take the server down; the next ensure() brings it up on the CPU."""
+        if not gpu_backend():
+            return False
+        gpu_failed()
+        if gpu_backend():
+            return False
+        warn("recognition failed on the GPU — retrying on the CPU")
+        if unit_installed():
+            subprocess.run(["systemctl", "--user", "stop", SERVER_UNIT], capture_output=True, check=False)
+        self.close()
+        self.engine, self.ready = resolve_engine(self.conf), False
+        return True
 
     def transcribe(self, pcm):
         self.ensure()
@@ -334,13 +370,19 @@ class LocalRecogniser:
                                      headers={"Content-Type": ctype})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
-                return json.load(r).get("text", "")
+                text = json.load(r).get("text", "")
         except (OSError, urllib.error.URLError, ValueError) as e:
+            if self.retry_on_cpu():
+                return self.transcribe(pcm)
             raise VoiceError("server", f"local recognition failed ({e})")
+        if gpu_backend():
+            (runtime_dir() / "voice-server.gpu-ok").touch()
+        return text
 
     def close(self):
         if self.child and self.child.poll() is None:
             self.child.terminate()
+            self.child.wait()
 
 
 class CloudRecogniser:
@@ -633,6 +675,25 @@ def unit_installed():
     return False
 
 
+def unit_state():
+    return subprocess.run(["systemctl", "--user", "is-active", SERVER_UNIT],
+                          capture_output=True, text=True, check=False).stdout.strip() or "inactive"
+
+
+def server_healthy(port):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as r:
+            return r.status == 200
+    except (OSError, urllib.error.URLError):
+        return False
+
+
+def start_server(model, port, gpu, quiet=False):
+    out = subprocess.DEVNULL if quiet else None
+    return subprocess.Popen(server_argv(model, port), stdout=out, stderr=out,
+                            env={**os.environ, **({} if gpu else NO_GPU_ENV)})
+
+
 def server_argv(model, port):
     threads = max(1, min(8, (os.cpu_count() or 2) // 2))
     return ["whisper-server", "-m", str(model), "--host", "127.0.0.1", "--port", str(port),
@@ -644,27 +705,49 @@ def cmd_serve():
     on the per-account port, exit cleanly once idle for IDLE_UNLOAD minutes (the
     unit is Restart=on-failure, so a clean exit stays stopped until next use)."""
     conf = conf_load()
-    engine = resolve_engine(conf)
-    if engine == "cloud":
-        warn("ENGINE is cloud — no local server needed")
-        return 0
-    model = model_path(conf, engine)
-    if model is None or not model.is_file():
-        raise VoiceError("no-model", f"the {engine} model is not downloaded")
     if not shutil.which("whisper-server"):
         raise VoiceError("no-engine", "whisper-server not found (install the ai-voice pack)")
     port = SERVER_PORT_BASE + os.getuid() % 1000
     rt = runtime_dir()
-    (rt / "voice-server.model").write_text(str(model))
     last = rt / "voice-server.last"
     last.touch()
-    child = subprocess.Popen(server_argv(model, port))
-    stop = lambda *_: child.terminate()
+
+    def launch(gpu):
+        engine = resolve_engine(conf)
+        if engine == "cloud":
+            return None
+        model = model_path(conf, engine)
+        if model is None or not model.is_file():
+            raise VoiceError("no-model", f"the {engine} model is not downloaded")
+        (rt / "voice-server.model").write_text(str(model))
+        return start_server(model, port, gpu)
+
+    gpu = bool(gpu_backend())
+    child = launch(gpu)
+    if child is None:
+        warn("ENGINE is cloud — no local server needed")
+        return 0
+    stopping = healthy = False
+
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+        child.terminate()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     idle = conf_int(conf, "IDLE_UNLOAD", 10) * 60
-    while child.poll() is None:
-        time.sleep(5)
+    while True:
+        if child.poll() is not None:
+            if not gpu or healthy or stopping:
+                break
+            warn("the GPU cannot run the model — recognising on the CPU")
+            gpu_failed()
+            gpu = False
+            child = launch(gpu)         # `auto` may settle on the lighter model now
+            if stopping:                # a stop that landed on the dead child
+                child.terminate()
+        healthy = healthy or server_healthy(port)
+        time.sleep(5 if healthy else 0.2)
         if idle and time.time() - last.stat().st_mtime > idle:
             child.terminate()
             try:
@@ -674,7 +757,7 @@ def cmd_serve():
             (rt / "voice-server.model").unlink(missing_ok=True)
             return 0
     (rt / "voice-server.model").unlink(missing_ok=True)
-    return 0 if child.returncode in (0, -signal.SIGTERM) else 1
+    return 0 if stopping or child.returncode in (0, -signal.SIGTERM) else 1
 
 
 # ── Commands ─────────────────────────────────────────────────────────────────
@@ -869,9 +952,7 @@ def cmd_status(args):
         ("gpu_backend", gpu_backend() or "cpu"),
     ]
     rows += [(f"model_{n}", "present" if ok else "absent") for n, _, ok in model_rows(conf)]
-    active = subprocess.run(["systemctl", "--user", "is-active", SERVER_UNIT],
-                            capture_output=True, text=True, check=False).stdout.strip() or "inactive"
-    rows += [("server", active), ("cloud_provider", provider),
+    rows += [("server", unit_state()), ("cloud_provider", provider),
              ("cloud_key", "present" if cloud_key(provider) else "absent")]
     rows += [(k.lower(), conf.get(k, "")) for k in ("AUTOLISTEN", "PALETTE_AUTOSEND", "LANG",
                                                    "DICTATE_MODE", "DICTATE_AUTOSEND", "DICTATE_POSITION")]

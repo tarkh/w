@@ -8,6 +8,19 @@ missing or empty section fails the release.
 Written for the people running W, not for the people writing it: say what changed
 for them and what they have to do about it, not which files moved.
 
+## v0.28.2
+
+- **Voice input no longer hangs on "Recognizing…" on computers whose graphics chip
+  cannot run the speech model.** On older Intel graphics, such as a 2013–2015
+  MacBook Pro, the `ai-voice` pack from v0.28.0 never returned any text. Recognition
+  now moves to the processor by itself. It is slower there: about ten seconds a
+  phrase on such a laptop, and about half that if you choose your language in
+  **Hub → AI → Voice** instead of automatic detection. If your graphics card already
+  works, nothing changes.
+- **If the speech recogniser cannot start at all, you see an error within seconds**
+  instead of waiting a minute and a half or longer, and it no longer keeps
+  restarting in the background.
+
 ## v0.28.1
 
 - **Installing a pack no longer fails on a system with updates waiting.** W used the

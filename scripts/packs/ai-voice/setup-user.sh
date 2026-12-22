@@ -27,5 +27,12 @@ else
   warn "    sudo usermod -aG w-ai $USER_NAME   (then log in again)"
 fi
 
+# A refresh may have replaced w-whisper.service under a running user manager.
+if [[ "$AS_ROOT" == 1 ]]; then
+  systemctl --user --machine="$USER_NAME@.host" daemon-reload >/dev/null 2>&1 || true
+else
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+fi
+
 info "ai-voice user setup complete for $USER_NAME."
 exit 0
